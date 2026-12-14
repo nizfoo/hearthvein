@@ -5,8 +5,10 @@ var g  # main.gd
 
 var stars = []
 var nebulae = []
+var soft: Texture2D
 
 func _ready() -> void:
+	soft = preload("res://scripts/glow_draw.gd").make_dot(256)
 	for i in 160:
 		stars.append({"p": Vector2(randf() * 2000, randf() * 2000), "s": randf_range(0.6, 1.8), "par": randf_range(0.15, 0.6), "a": randf_range(0.25, 0.8)})
 	nebulae = [
@@ -54,9 +56,7 @@ func _draw() -> void:
 func _backdrop(tl: Vector2, cpos: Vector2) -> void:
 	for n in nebulae:
 		var c: Vector2 = tl + Vector2(n.p.x * g.W, n.p.y * g.H) - cpos * 0.02
-		for i in 6:
-			var k = 1.0 - i / 6.0
-			draw_circle(c, n.r * k, Color(n.c.r, n.c.g, n.c.b, 0.035))
+		_soft(c, n.r * 1.4, n.c, 0.22)
 	for s in stars:
 		var sp = Vector2(fposmod(s.p.x - cpos.x * s.par, g.W), fposmod(s.p.y - cpos.y * s.par, g.H))
 		draw_rect(Rect2(tl + sp, Vector2(s.s, s.s)), Color(D.INK.r, D.INK.g, D.INK.b, s.a))
@@ -66,7 +66,7 @@ func _station(st: Dictionary) -> void:
 	var t: float = g.t_now
 	draw_set_transform(st.pos, 0)
 	if st.id == "hold":
-		draw_circle(Vector2.ZERO, 190, Color(1.0, 0.67, 0.18, 0.04))
+		_soft(Vector2.ZERO, 230, Color(1.0, 0.62, 0.2), 0.16)
 		for i in 6:
 			var a = i * 1.047 + t * D.SPIN
 			_rrect(Vector2.ZERO, a, Rect2(48, -7, 46, 14), Color("2a2219"))
@@ -78,11 +78,10 @@ func _station(st: Dictionary) -> void:
 		for i in 12:
 			var a = i * 0.5236 + 0.26
 			draw_rect(Rect2(Vector2.from_angle(a) * 76 - Vector2(3, 2), Vector2(6, 4)), D.glow(D.AMBER, 1.6))
-		for i in 5:
-			draw_circle(Vector2.ZERO, 40 - i * 6, Color(1.0, 0.62, 0.2, 0.18))
-		draw_circle(Vector2.ZERO, 14, D.glow(Color("fff1cf"), 2.2 + 0.4 * sin(t * 2)))
+		_soft(Vector2.ZERO, 60, Color(1.0, 0.62, 0.2), 0.8)
+		_soft(Vector2.ZERO, 26 + 2 * sin(t * 2), Color("fff1cf"), 1.0)
 	else:
-		draw_circle(Vector2.ZERO, 170, Color(1.0, 0.24, 0.18, 0.05))
+		_soft(Vector2.ZERO, 210, Color(1.0, 0.24, 0.18), 0.16)
 		for i in 6:
 			var a = i * 1.047 + t * D.SPIN
 			_rrect(Vector2.ZERO, a, Rect2(48, -7, 46, 14), Color("4a2a1e"))
@@ -93,9 +92,8 @@ func _station(st: Dictionary) -> void:
 		for i in 3:
 			var a = i * 2.094 + 1.05 + t * D.SPIN
 			draw_rect(Rect2(Vector2.from_angle(a) * 38 - Vector2(7, 7), Vector2(14, 14)), Color("1d130f"))
-		for i in 5:
-			draw_circle(Vector2.ZERO, 30 - i * 4, Color(1.0, 0.3, 0.15, 0.2))
-		draw_circle(Vector2.ZERO, 13, D.glow(Color("ffd0a0"), 2.4 + 0.5 * sin(t * 3)))
+		_soft(Vector2.ZERO, 48, Color(1.0, 0.32, 0.15), 0.85)
+		_soft(Vector2.ZERO, 24 + 3 * sin(t * 3), Color("ffd0a0"), 1.0)
 	# docking ports
 	for i in 3:
 		var a: float = g.port_ang(i)
@@ -153,7 +151,6 @@ func _rock(r: Dictionary) -> void:
 			continue
 		var pos: Vector2 = r.pos + Vector2.from_angle(r.ang + p.a) * r.r * p.d
 		var col: Color = D.ORE[p.k].col
-		draw_circle(pos, p.s * 1.8, Color(col.r, col.g, col.b, 0.25))
 		draw_circle(pos, p.s, D.glow(col, 1.8 if p.k != "fe" else 1.1))
 	# cracks glow as extraction progresses
 	if r.prog > 0:
@@ -216,7 +213,6 @@ func _chunk(c: Dictionary) -> void:
 	var pts = PackedVector2Array()
 	for v in [Vector2(0, -7), Vector2(5, 0), Vector2(0, 7), Vector2(-5, 0)]:
 		pts.append(c.pos + v.rotated(c.ang))
-	draw_circle(c.pos, 10, Color(col.r, col.g, col.b, 0.18))
 	draw_colored_polygon(pts, D.glow(col, 1.7))
 	draw_polyline(_close(pts), Color(1, 0.95, 0.85, 0.7), 1.0)
 
@@ -225,7 +221,6 @@ func _beam(a: Vector2, b: Vector2, col: Color, k: float) -> void:
 	draw_line(a, b, Color(col.r, col.g, col.b, 0.22), 14.0 + 10.0 * k)
 	draw_line(a, b, D.glow(col, 1.8 + k, 0.95), 2.0 + 4.0 * k)
 	draw_line(a, b, D.glow(D.WHITE_HOT, 2.6), 1.4)
-	draw_circle(b, 10 + 8 * k, Color(col.r, col.g, col.b, 0.3))
 	draw_circle(b, 4 + 3 * k, D.glow(D.WHITE_HOT, 3.0))
 
 func _ship() -> void:
@@ -262,6 +257,9 @@ func _tug() -> void:
 	draw_set_transform(Vector2.ZERO, 0)
 
 # ---------------------------------------------------------------- helpers
+func _soft(p: Vector2, r: float, c: Color, a: float) -> void:
+	draw_texture_rect(soft, Rect2(p - Vector2(r, r), Vector2(r * 2, r * 2)), false, Color(c.r, c.g, c.b, a))
+
 func _ngon(n: int, rad: float, off: float) -> PackedVector2Array:
 	var pts = PackedVector2Array()
 	for i in n:

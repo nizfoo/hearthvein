@@ -126,6 +126,16 @@ func _build_scene() -> void:
 	ul.add_child(ui)
 
 # ------------------------------------------------------------------ helpers
+## Brief slow-motion on big impacts so they land.
+func hitstop(t: float, scale := 0.12) -> void:
+	Engine.time_scale = scale
+	await get_tree().create_timer(t, true, false, true).timeout
+	Engine.time_scale = 1.0
+
+## Haptics. Works on Android browsers and native builds; iOS Safari ignores it.
+func buzz(ms: int) -> void:
+	Input.vibrate_handheld(ms)
+
 func core(t: String) -> void:
 	toast = t
 	toast_t = 4.0
@@ -357,6 +367,7 @@ func update(dt: float) -> void:
 					cause = "Collisions with rock wrecked your hull."
 					flash = 0.4
 					fx.burst(ship.pos - nrm * 8, D.INK, 10, 60, 0.6, 2.0)
+					buzz(30)
 					core("Collision. Hull −%d.%s" % [dmg, " A full hold makes her sluggish." if hold_frac > 0.6 else ""])
 
 	# target, scanning
@@ -369,6 +380,7 @@ func update(dt: float) -> void:
 		if target.sc >= 1.0:
 			target.scanned = true
 			fx.scan_pulse(target.pos, target.r)
+			buzz(12)
 			ev("scan")
 			var cls = " Voidglass-class: an overcharge will detonate it." if target.t == "vg" else (" Corundite-class: expect stress spikes." if target.t == "co" else " Ferrite-class: forgiving.")
 			core("Scan complete: %s. %d units.%s" % [comp_txt(target), target["yield"], cls])
@@ -441,6 +453,8 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 		var dmg = roundi(T.fd * maxf(T.ff, minf(1.0, 1 - d / 150.0)))
 		hull -= dmg
 		fx.detonate(r.pos)
+		hitstop(0.18, 0.05)
+		buzz(250)
 		flash = 1.0
 		shake = 1.2
 		boom = 1.6
@@ -461,6 +475,8 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 		lose_unit(r)
 		r.fr += 1
 		fx.fracture(r.pos, r.r)
+		hitstop(0.07)
+		buzz(80)
 		flash = 0.8
 		shake = 0.6
 		boom = 1.0
@@ -481,8 +497,12 @@ func _break_rock(r: Dictionary) -> void:
 			chunks.append({"t": k, "n": u, "pos": r.pos + Vector2.from_angle(a) * r.r * 0.5,
 				"vel": Vector2.from_angle(a) * v + r.vel, "ang": randf() * 6.0, "spin": randf_range(-3, 3)})
 	fx.break_fx(r.pos, D.ORE[r.t].col, q, r.r)
+	if q > 0.8:
+		hitstop(0.06, 0.3)
+		buzz(20)
 	if q < 0.5:
 		shake = 0.5
+		buzz(60)
 	rocks.erase(r)
 	target = null
 	locked = null
@@ -526,6 +546,7 @@ func _salvage(dt: float, full: bool) -> void:
 						cause = "Collisions with a wreck wrecked your own hull."
 						flash = 0.4
 						core("Hit the wreck. Hull −%d." % dmg)
+						buzz(30)
 	if locked_w != null:
 		var w: Dictionary = locked_w
 		var p = near_plate(w)
@@ -566,6 +587,8 @@ func _salvage(dt: float, full: bool) -> void:
 						if q.lp.distance_to(p.lp) < D.CELL * 1.6:
 							q.hp = maxf(0.0, q.hp - 0.6)
 					fx.fuel_blast(pw)
+					hitstop(0.12)
+					buzz(150)
 					flash = 1.0
 					shake = 1.0
 					boom = 1.3
@@ -578,6 +601,7 @@ func _salvage(dt: float, full: bool) -> void:
 					hull -= 8
 					cause = "Your scraper overheated one time too many."
 					fx.burst(pw, D.glow(D.RED, 2.0), 30, 120, 0.7, 3.0)
+					buzz(60)
 					flash = 0.6
 					core("Scraper overheated! The plate burned through and the head is locked while it cools.")
 				if p.hp <= 0 and p.comp and not p.got:
@@ -614,6 +638,7 @@ func _chunks(dt: float) -> void:
 				c.n -= gcount
 				floats.append({"pos": c.pos + Vector2(0, -10), "t": "+%d %s" % [gcount, D.MAT[c.t].n], "l": 1.0})
 				fx.pickup(c.pos, D.MAT[c.t].col)
+				buzz(8)
 				if c.t == "cp":
 					ev("comp")
 				if c.n <= 0:
@@ -638,6 +663,7 @@ func _stations(dt: float) -> bool:
 					cause = "You hit a station too hard."
 					flash = 0.4
 					core("Scraped the station hull for %d. Use a docking port." % dmg)
+					buzz(30)
 		if sd < 420:
 			for i in 3:
 				var d: float = port_pos(st, i).distance_to(ship.pos)
@@ -667,6 +693,7 @@ func _stations(dt: float) -> bool:
 
 # ------------------------------------------------------------------ docking, launch, tow
 func dock(st: Dictionary) -> void:
+	buzz(40)
 	docked = true
 	stick = null
 	pwr_id = -1

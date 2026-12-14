@@ -8,6 +8,8 @@ var go_btn: Button
 var job_refs = []
 var ready_count = -1
 var _tick_acc = 0.0
+var tab = "contracts"
+var _down_scroll = 0
 
 func _ready() -> void:
 	_fit()
@@ -21,6 +23,7 @@ func _ready() -> void:
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_bottom = -84
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 10
 	add_child(scroll)
 	var m = MarginContainer.new()
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -124,21 +127,29 @@ func _btn(parent: Node, text: String, cb: Callable, enabled := true, ghost := fa
 		b.add_theme_font_size_override("font_size", 14)
 	if ghost:
 		b.theme_type_variation = "Ghost"
-	b.pressed.connect(cb)
+	b.button_down.connect(func(): _down_scroll = scroll.scroll_vertical)
+	b.pressed.connect(func():
+		if absi(scroll.scroll_vertical - _down_scroll) < 6:
+			cb.call())
 	parent.add_child(b)
 	return b
 
 func _card(parent: Node, edge := Color(0, 0, 0, 0)) -> VBoxContainer:
 	var pc = PanelContainer.new()
 	var s = StyleBoxFlat.new()
-	s.bg_color = Color("1a1712")
+	s.bg_color = Color("16130f")
 	s.set_corner_radius_all(6)
+	s.set_border_width_all(1)
+	s.border_color = Color("2c261d")
 	s.content_margin_left = 12
 	s.content_margin_right = 12
 	s.content_margin_top = 10
 	s.content_margin_bottom = 12
 	if edge.a > 0:
 		s.border_width_left = 3
+		s.border_width_top = 0
+		s.border_width_right = 0
+		s.border_width_bottom = 0
 		s.border_color = edge
 		s.corner_radius_top_left = 0
 		s.corner_radius_bottom_left = 0
@@ -236,6 +247,15 @@ func render() -> void:
 		_render_smelter()
 	else:
 		_render_hold()
+	_passify(box)
+
+## Let swipes that start on cards, bars or buttons reach the scroll container.
+func _passify(n: Node) -> void:
+	for c in n.get_children():
+		if c is Control:
+			if c is Button or c is PanelContainer or c is ColorRect or c is BoxContainer or c is HFlowContainer or c is HSeparator:
+				c.mouse_filter = Control.MOUSE_FILTER_PASS
+		_passify(c)
 
 func _header(title: String, sub: String, col: Color) -> void:
 	var h = _row(box)
@@ -262,8 +282,24 @@ func _done(msg = null) -> void:
 func _render_hold() -> void:
 	_header("Hearthvein Hold", "Prospectors' Guild station", D.AMBER)
 	_note(g.run_log, D.AMBER)
-	_contracts(true)
-	# stores
+	var bar = _row(box, 6)
+	for tb in [["contracts", "Contracts"], ["market", "Market"], ["ship", "Ship"], ["guilds", "Guilds"]]:
+		var id: String = tb[0]
+		var b = _btn(bar, tb[1], func(): _set_tab(id), true, tab != id, true)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	match tab:
+		"contracts": _contracts(true)
+		"market": _market()
+		"ship": _ship_tab()
+		"guilds": _guilds()
+	_lbl(box, "Contracts completed: %d. Runs flown: %d. Material gathered: %d units. Progress saves on this device." % [S.d.done, S.d.runs, S.d.mined], 13, D.DIM)
+
+func _set_tab(id: String) -> void:
+	tab = id
+	render()
+	scroll.scroll_vertical = 0
+
+func _market() -> void:
 	_section("Stores")
 	var room: int = S.cap() - g.cargo_used()
 	for k in D.ALL:
@@ -290,14 +326,14 @@ func _render_hold() -> void:
 	_lbl(box, "Raw ore and scrap sell cheap. Load them into your hold and fly them to Emberdeep Smelter to make ingots. Hold: %d/%d." % [g.cargo_used(), S.cap()], 13, D.DIM)
 	_section("Smelter jobs")
 	_jobs(false)
-	# hull
+
+func _ship_tab() -> void:
 	var mh = S.max_hull()
 	_section("Hull %d / %d" % [roundi(g.hull), mh])
 	_bar(box, g.hull / mh, D.RED if g.hull / mh < 0.4 else D.MINT)
 	var need = ceili(mh - g.hull)
 	var afford = mini(need, S.d.credits / 2)
 	_btn(box, "Hull at full strength" if need < 1 else "Repair %d hull (%d cr)" % [afford, afford * 2], _repair, need >= 1 and afford > 0)
-	# upgrades
 	_section("Ship upgrades")
 	for u in D.UPS:
 		var l = S.up(u.id)
@@ -319,8 +355,10 @@ func _render_hold() -> void:
 			_btn(v, "Install level %d" % (l + 1), func(): _buy(uid), g.can_buy(c))
 		else:
 			_lbl(v, "Fully upgraded", 14, D.MINT)
-	_guilds()
-	_lbl(box, "Contracts completed: %d. Runs flown: %d. Material gathered: %d units. Progress saves on this device." % [S.d.done, S.d.runs, S.d.mined], 13, D.DIM)
+	_section("Livery")
+	_chips("liv", D.LIV)
+	_section("Engine trail")
+	_chips("trl", D.TRL)
 
 func _cost_txt(c: Dictionary) -> String:
 	var parts = ["%d cr" % c.get("cr", 0)]
@@ -386,10 +424,6 @@ func _contracts(with_offers: bool) -> void:
 		_btn(bt, "Show another", func(): _pass(g2), true, true, true)
 
 func _guilds() -> void:
-	_section("Livery")
-	_chips("liv", D.LIV)
-	_section("Engine trail")
-	_chips("trl", D.TRL)
 	_section("Guild standing")
 	for gk in D.GUILDS:
 		var gd: Dictionary = D.GUILDS[gk]

@@ -1,7 +1,7 @@
 shader_type canvas_item;
 // Fine animated film grain over the whole screen. Grit on matter, light stays clean.
 
-uniform float amount : hint_range(0.0, 0.3) = 0.06;
+uniform float amount : hint_range(0.0, 0.3) = 0.075;
 
 float rnd(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);

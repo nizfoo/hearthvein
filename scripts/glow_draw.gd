@@ -5,7 +5,7 @@ var g  # main.gd
 var dot: Texture2D
 
 func _ready() -> void:
-	dot = make_dot(64)
+	dot = make_dot(128)
 	var m = CanvasItemMaterial.new()
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = m
@@ -17,9 +17,17 @@ static func make_dot(size: int) -> Texture2D:
 	gt.fill = GradientTexture2D.FILL_RADIAL
 	gt.fill_from = Vector2(0.5, 0.5)
 	gt.fill_to = Vector2(1.0, 0.5)
+	gt.use_hdr = true
 	var gr = Gradient.new()
-	gr.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
-	gr.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.15), Color(1, 1, 1, 0)])
+	gr.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	var offs = PackedFloat32Array()
+	var cols = PackedColorArray()
+	for i in 17:
+		var x = i / 16.0
+		offs.append(x)
+		cols.append(Color(1, 1, 1, exp(-x * x * 4.5) * (1.0 - x)))
+	gr.offsets = offs
+	gr.colors = cols
 	gt.gradient = gr
 	return gt
 
