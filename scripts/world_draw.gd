@@ -23,7 +23,8 @@ func _draw() -> void:
 	var tl: Vector2 = cpos - Vector2(g.W, g.H) / 2
 	_backdrop(tl, cpos)
 	for st in D.STA:
-		_station(st)
+		if absf(st.pos.x - cpos.x) < g.W / 2 + 260 and absf(st.pos.y - cpos.y) < g.H / 2 + 260:
+			_station(st)
 	if g.target != null:
 		_target_marks(g.target)
 	for r in g.rocks:
@@ -54,13 +55,67 @@ func _draw() -> void:
 		_text_c(f.pos, f.t, 12, Color(D.INK.r, D.INK.g, D.INK.b, minf(1.0, f.l * 1.5)))
 
 # ---------------------------------------------------------------- backdrop
+var star_layers = []
+var star_size = Vector2.ZERO
+
+func _bake_stars() -> void:
+	star_size = Vector2(g.W, g.H)
+	star_layers = []
+	for li in 3:
+		var par = [0.18, 0.35, 0.55][li]
+		var L = {"par": par, "w": [1.0, 1.3, 1.8][li], "pts": PackedVector2Array(), "cols": PackedColorArray()}
+		for s in stars:
+			var b = 0 if s.par < 0.28 else (1 if s.par < 0.45 else 2)
+			if b != li:
+				continue
+			var p = Vector2(fposmod(s.p.x, g.W), fposmod(s.p.y, g.H))
+			L.pts.append(p)
+			L.pts.append(p + Vector2(s.s, 0))
+			L.cols.append(Color(D.INK.r, D.INK.g, D.INK.b, s.a))
+		star_layers.append(L)
+
+const NEB_M := 60.0
+var neb_tex: ImageTexture
+var neb_size = Vector2.ZERO
+
+## The nebulae are three huge soft discs. Drawn live they cover the screen nine times over every frame;
+## baked into one small texture they cost a single full-screen pass.
+func _bake_nebulae() -> void:
+	neb_size = Vector2(g.W, g.H)
+	var full = neb_size + Vector2(NEB_M, NEB_M) * 2
+	var iw = 96
+	var ih = maxi(8, roundi(iw * full.y / full.x))
+	var img = Image.create(iw, ih, false, Image.FORMAT_RGBA8)
+	for j in ih:
+		for i in iw:
+			var sp = Vector2((i + 0.5) / iw * full.x, (j + 0.5) / ih * full.y) - Vector2(NEB_M, NEB_M)
+			var acc = Color(0, 0, 0, 0)
+			for n in nebulae:
+				var x = sp.distance_to(Vector2(n.p.x * g.W, n.p.y * g.H)) / (n.r * 1.4)
+				if x >= 1.0:
+					continue
+				var a = exp(-x * x * 4.5) * (1.0 - x) * 0.22
+				acc = Color(n.c.r * a + acc.r * (1 - a), n.c.g * a + acc.g * (1 - a), n.c.b * a + acc.b * (1 - a), a + acc.a * (1 - a))
+			if acc.a > 0.0001:
+				img.set_pixel(i, j, Color(acc.r / acc.a, acc.g / acc.a, acc.b / acc.a, acc.a))
+	neb_tex = ImageTexture.create_from_image(img)
+
 func _backdrop(tl: Vector2, cpos: Vector2) -> void:
-	for n in nebulae:
-		var c: Vector2 = tl + Vector2(n.p.x * g.W, n.p.y * g.H) - cpos * 0.02
-		_soft(c, n.r * 1.4, n.c, 0.22)
-	for s in stars:
-		var sp = Vector2(fposmod(s.p.x - cpos.x * s.par, g.W), fposmod(s.p.y - cpos.y * s.par, g.H))
-		draw_rect(Rect2(tl + sp, Vector2(s.s, s.s)), Color(D.INK.r, D.INK.g, D.INK.b, s.a))
+	if nebulae.size() > 0:
+		if neb_tex == null or neb_size != Vector2(g.W, g.H):
+			_bake_nebulae()
+		var shift = (-cpos * 0.02).clamp(Vector2(-NEB_M, -NEB_M), Vector2(NEB_M, NEB_M))
+		draw_texture_rect(neb_tex, Rect2(tl - Vector2(NEB_M, NEB_M) + shift, neb_size + Vector2(NEB_M, NEB_M) * 2), false)
+	# stars: three parallax layers baked once, each drawn as a 2x2 tile with a transform. No per-star work per frame.
+	if star_layers.is_empty() or star_size != Vector2(g.W, g.H):
+		_bake_stars()
+	for L in star_layers:
+		var off = Vector2(fposmod(-cpos.x * L.par, g.W), fposmod(-cpos.y * L.par, g.H))
+		for ty in [-1, 0]:
+			for tx in [-1, 0]:
+				draw_set_transform(tl + off + Vector2(tx * g.W, ty * g.H), 0)
+				draw_multiline_colors(L.pts, L.cols, L.w)
+	draw_set_transform(Vector2.ZERO, 0)
 
 # ---------------------------------------------------------------- stations
 func _station(st: Dictionary) -> void:
@@ -125,66 +180,103 @@ func _inset(pts: PackedVector2Array, c: Vector2, f: float) -> PackedVector2Array
 		out.append(c + (p - c) * f)
 	return out
 
-func _rock_points(r: Dictionary) -> PackedVector2Array:
-	var pts = PackedVector2Array()
-	var n: int = r.shape.size()
-	var jit = Vector2.ZERO
-	if r.get("warn", 0.0) > 0.0:
-		jit = Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5))
-	for i in n:
-		pts.append(r.pos + jit + Vector2.from_angle(r.ang + i * TAU / n) * r.r * r.shape[i])
-	return pts
+var _seqs = {}
 
-func _rock(r: Dictionary) -> void:
-	var pts = _rock_points(r)
-	var n = pts.size()
+## 0..n-1 as an index array, cached.
+func _seq(n: int) -> PackedInt32Array:
+	if not _seqs.has(n):
+		var a = PackedInt32Array()
+		for i in n:
+			a.append(i)
+		_seqs[n] = a
+	return _seqs[n]
+
+## Each rock's geometry is built once in its own local space; every frame we only set a transform.
+func _rock_geo(r: Dictionary) -> Dictionary:
+	if r.has("geo") and r.geo.rr == r.r:
+		return r.geo
+	var n: int = r.shape.size()
+	var pts = PackedVector2Array()
+	for i in n:
+		pts.append(Vector2.from_angle(i * TAU / n) * r.r * r.shape[i])
 	var base: Color = BASE.get(r.t, Color("2e2821"))
+	var tri = PackedVector2Array()
+	var fc = PackedColorArray()
+	var nrm = PackedVector2Array()
 	for i in n:
 		var c: Color = base * r.shade[i]
 		c.a = 1.0
-		draw_colored_polygon(PackedVector2Array([r.pos, pts[i], pts[(i + 1) % n]]), c)
+		tri.append_array([Vector2.ZERO, pts[i], pts[(i + 1) % n]])
+		fc.append_array([c, c, c])
+		nrm.append(((pts[i] + pts[(i + 1) % n]) / 2).normalized())
+	var extra = PackedVector2Array()
 	if r.t == "lu":
-		# inner facets: lines from the core to every other point, catching light
 		for i in range(0, n, 2):
-			draw_line(r.pos, pts[i], Color(0.37, 0.9, 1.0, 0.25), 1.2)
+			extra.append_array([Vector2.ZERO, pts[i]])
+	var inset = _close(_inset(pts, Vector2.ZERO, 0.72)) if r.t == "ri" else PackedVector2Array()
+	var spots = []
+	for p in r.spots:
+		spots.append({"pos": Vector2.from_angle(p.a) * r.r * p.d, "s": p.s, "col": D.glow(D.ORE[p.k].col, 1.8 if p.k != "fe" else 1.1), "vg": p.k == "vg", "ph": p.a * 5})
+	r["geo"] = {"rr": r.r, "n": n, "pts": pts, "tri": tri, "fc": fc, "nrm": nrm, "outline": _close(pts), "extra": extra, "inset": inset, "spots": spots,
+		"crack": PackedVector2Array([Vector2(-0.5, -0.2) * r.r, Vector2(-0.05, 0.15) * r.r, Vector2(0.35, -0.35) * r.r]),
+		"crack2": PackedVector2Array([Vector2(-0.05, 0.15) * r.r, Vector2(0, 0.6) * r.r])}
+	return r.geo
+
+func _rock(r: Dictionary) -> void:
+	var G = _rock_geo(r)
+	var jit = Vector2.ZERO
+	if r.get("warn", 0.0) > 0.0:
+		jit = Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5))
+	draw_set_transform(r.pos + jit, r.ang)
+	var n: int = G.n
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _seq(n * 3), G.tri, G.fc)
+	if r.t == "lu":
+		draw_multiline(G.extra, Color(0.37, 0.9, 1.0, 0.25), 1.2)
 	elif r.t == "ri":
-		draw_polyline(_close(_inset(pts, r.pos, 0.72)), Color(0.9, 0.97, 1.0, 0.22), 1.5)
+		draw_polyline(G.inset, Color(0.9, 0.97, 1.0, 0.22), 1.5)
 	elif r.t == "th":
 		var k = 0.5 + 0.5 * sin(g.t_now * TAU / D.RT.th.pp + r.ph)
 		for f in [0.35, 0.6]:
-			draw_arc(r.pos, r.r * f * (0.9 + 0.15 * k), 0, TAU, 28, Color(1, 0.31, 0.64, 0.15 + 0.35 * k), 1.5)
-	draw_polyline(_close(pts), RIM.get(r.t, Color("4a4036")), 2.5)
-	# rim light: cool ambient from upper left, hot amber where the laser falls
+			draw_arc(Vector2.ZERO, r.r * f * (0.9 + 0.15 * k), 0, TAU, 24, Color(1, 0.31, 0.64, 0.15 + 0.35 * k), 1.5)
+	draw_polyline(G.outline, RIM.get(r.t, Color("4a4036")), 2.5)
+	# rim light: cool ambient from the upper left, hot amber where the laser falls. Directions go into rock space.
+	var amb_dir = Vector2(-0.7, -0.7).rotated(-r.ang)
 	var lit: bool = g.laser_on and g.target == r
-	var to_ship: Vector2 = (g.ship.pos - r.pos).normalized()
+	var ship_dir: Vector2 = (g.ship.pos - r.pos).normalized().rotated(-r.ang)
+	var pts: PackedVector2Array = G.pts
+	var amb_pts = PackedVector2Array()
+	var amb_cols = PackedColorArray()
+	var lit_pts = PackedVector2Array()
+	var lit_cols = PackedColorArray()
 	for i in n:
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % n]
-		var nrm: Vector2 = ((a + b) / 2 - r.pos).normalized()
-		var amb = nrm.dot(Vector2(-0.7, -0.7))
+		var nm: Vector2 = G.nrm[i]
+		var amb = nm.dot(amb_dir)
 		if amb > 0.3:
-			draw_line(a, b, Color(0.55, 0.65, 0.8, 0.5 * amb), 1.8)
+			amb_pts.append(pts[i])
+			amb_pts.append(pts[(i + 1) % n])
+			amb_cols.append(Color(0.55, 0.65, 0.8, 0.5 * amb))
 		if lit:
-			var k = nrm.dot(to_ship)
+			var k = nm.dot(ship_dir)
 			if k > 0.2:
-				draw_line(a, b, D.glow(D.AMBER, 1.0 + 1.4 * k * g.P, 0.9), 2.0)
-	# veins
-	for p in r.spots:
-		var show: bool = r.scanned or (p.k == "vg" and r.comp.vg > 0.2 and sin(g.t_now * 3 + p.a * 5) > 0.85)
-		if not show:
-			continue
-		var pos: Vector2 = r.pos + Vector2.from_angle(r.ang + p.a) * r.r * p.d
-		var col: Color = D.ORE[p.k].col
-		draw_circle(pos, p.s, D.glow(col, 1.8 if p.k != "fe" else 1.1))
+				lit_pts.append(pts[i])
+				lit_pts.append(pts[(i + 1) % n])
+				lit_cols.append(D.glow(D.AMBER, 1.0 + 1.4 * k * g.P, 0.9))
+	if amb_pts.size() > 0:
+		draw_multiline_colors(amb_pts, amb_cols, 1.8)
+	if lit_pts.size() > 0:
+		draw_multiline_colors(lit_pts, lit_cols, 2.0)
+	# veins (Voidglass glints through even unscanned)
+	if r.scanned or r.comp.get("vg", 0.0) > 0.2:
+		for sp in G.spots:
+			if r.scanned or (sp.vg and sin(g.t_now * 3 + sp.ph) > 0.85):
+				draw_circle(sp.pos, sp.s, sp.col)
 	# cracks glow as extraction progresses
 	if r.prog > 0:
 		var k = minf(1.0, r.prog / 90.0)
 		var c = D.glow(Color("ffd27a"), 1.0 + 1.5 * k, k)
-		var o: Vector2 = r.pos
-		var rr: float = r.r
-		var rot: float = r.ang
-		draw_polyline(PackedVector2Array([o + Vector2(-0.5, -0.2).rotated(rot) * rr, o + Vector2(-0.05, 0.15).rotated(rot) * rr, o + Vector2(0.35, -0.35).rotated(rot) * rr]), c, 2.0)
-		draw_line(o + Vector2(-0.05, 0.15).rotated(rot) * rr, o + Vector2(0, 0.6).rotated(rot) * rr, c, 2.0)
+		draw_polyline(G.crack, c, 2.0)
+		draw_polyline(G.crack2, c, 2.0)
+	draw_set_transform(Vector2.ZERO, 0)
 
 func _target_marks(r: Dictionary) -> void:
 	var q: float = r.r + 12
@@ -297,3 +389,4 @@ func _text_c(pos: Vector2, txt: String, size: int, col: Color) -> void:
 	var f: Font = D.font_body
 	var wdt = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	draw_string(f, pos - Vector2(wdt / 2, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+

@@ -273,6 +273,8 @@ func _header(title: String, sub: String, col: Color) -> void:
 	_btn(tools, "Music: on" if A.music_on else "Music: off", func(): A.set_music(not A.music_on); render(), A.enabled, true, true)
 	if not g.at_smelter:
 		_btn(tools, "Replay tutorial", _replay_tut, S.d.get("tut_done", false), true, true)
+	var tools2 = _row(box, 6)
+	_btn(tools2, "Graphics: %s" % g.GFX_N[S.d.get("gfx", "balanced")], _cycle_gfx, true, true, true)
 	var line = ColorRect.new()
 	line.color = D.BRASS
 	line.custom_minimum_size = Vector2(0, 2)
@@ -299,6 +301,14 @@ func _render_hold() -> void:
 		"ship": _ship_tab()
 		"guilds": _guilds()
 	_lbl(box, "Contracts completed: %d. Runs flown: %d. Material gathered: %d units. Progress saves on this device." % [S.d.done, S.d.runs, S.d.mined], 13, D.DIM)
+
+func _cycle_gfx() -> void:
+	var cur = g.GFX.find(S.d.get("gfx", "balanced"))
+	var nq: String = g.GFX[(cur + 1) % g.GFX.size()]
+	g.apply_gfx(nq)
+	S.persist()
+	_done({"high": "Graphics: High. Full sharpness, more heat and battery.", "balanced": "Graphics: Balanced. Sharp, and much lighter on the phone.",
+		"battery": "Graphics: Battery saver. Lower resolution, no film grain. Coolest and longest-lasting."}[nq])
 
 func _replay_tut() -> void:
 	S.d["tut_done"] = false

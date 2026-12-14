@@ -59,6 +59,9 @@ func _ready() -> void:
 		cargo[k] = 0
 	hull = float(S.d.hull)
 	_build_scene()
+	# Phones with 120 Hz screens would otherwise run the whole game twice as often for no visible gain.
+	Engine.max_fps = 60
+	apply_gfx(str(S.d.get("gfx", "balanced")))
 	if S.d.offers.is_empty():
 		for g in D.GUILDS:
 			S.d.offers[g] = gen_offer(g)
@@ -69,21 +72,8 @@ func _ready() -> void:
 	ui.open_station()
 
 func _build_scene() -> void:
-	var we = WorldEnvironment.new()
-	var env = Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.background_canvas_max_layer = 10
-	env.glow_enabled = true
-	env.glow_intensity = 0.9
-	env.glow_strength = 1.0
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	for i in 7:
-		env.set_glow_level(i, 1.0 if (i >= 1 and i <= 4) else 0.0)
-	we.environment = env
-	add_child(we)
-
+	# No WorldEnvironment glow: a full-screen blur chain is the single most expensive thing a phone GPU can be asked
+	# for here. glow_draw.gd fakes the bloom with additive halos instead.
 	world = Node2D.new()
 	add_child(world)
 	drawer = preload("res://scripts/world_draw.gd").new()
@@ -109,7 +99,7 @@ func _build_scene() -> void:
 	var gl = CanvasLayer.new()
 	gl.layer = 20
 	add_child(gl)
-	var grain = ColorRect.new()
+	grain = ColorRect.new()
 	grain.size = get_viewport().get_visible_rect().size
 	get_viewport().size_changed.connect(func(): grain.size = get_viewport().get_visible_rect().size)
 	grain.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -126,7 +116,22 @@ func _build_scene() -> void:
 	ul.add_child(ui)
 
 # ------------------------------------------------------------------ helpers
-const SHIP_SCALE := 0.7
+var grain: ColorRect
+
+## Graphics quality. Caps the render resolution (web), and Battery mode also drops the film grain.
+const GFX := ["high", "balanced", "battery"]
+const GFX_N := {"high": "High", "balanced": "Balanced", "battery": "Battery saver"}
+
+func apply_gfx(q: String) -> void:
+	if not q in GFX:
+		q = "balanced"
+	S.d["gfx"] = q
+	if grain != null:
+		grain.visible = q != "battery"
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.hvSetQuality && window.hvSetQuality('%s')" % q)
+
+const SHIP_SCALE = 0.7
 const SHIP_ART = preload("res://scripts/ship_art.gd")
 
 ## Where the beam leaves the ship: the laser emitter tip, or the scraper disc.
@@ -408,13 +413,18 @@ func _process(delta: float) -> void:
 		rg.r += rg.v * dt
 		rg.l -= dt / rg.life
 	rings = rings.filter(func(rg): return rg.l > 0)
+	# In the station menus the world is hidden behind an opaque panel: don't draw it at all.
+	var show_world: bool = not (docked and ui.visible and tow == null)
+	world.visible = show_world
+	hud.visible = show_world
 	cam.position = ship.pos + Vector2(0, -30)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 12.0
 	fx.tick(dt)
 	_sound(dt)
-	drawer.queue_redraw()
-	glow.queue_redraw()
-	hud.queue_redraw()
+	if show_world:
+		drawer.queue_redraw()
+		glow.queue_redraw()
+		hud.queue_redraw()
 	if ui.visible:
 		ui.tick()
 

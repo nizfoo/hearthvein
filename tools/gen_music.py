@@ -101,10 +101,12 @@ def master(x, peak=0.85):
 def fm_bell(f, dur, vel):
     n = int(dur * SR)
     t = tt(n)
-    idx = 3.0 * np.exp(-t / 0.35)
+    idx = 1.1 * np.exp(-t / 0.25)
     mod = np.sin(2 * np.pi * f * 1.4 * t) * idx
-    car = np.sin(2 * np.pi * f * t + mod)
-    return car * np.exp(-t / (dur / 4)) * np.clip(t / 0.003, 0, 1) * vel
+    # a slow pitch wobble, like sound bending through water
+    wob = 1 + 0.004 * np.sin(2 * np.pi * 0.9 * t + rng.uniform(0, 6.28))
+    car = np.sin(2 * np.pi * np.cumsum(f * wob) / SR + mod)
+    return car * np.exp(-t / (dur / 4)) * np.clip(t / 0.02, 0, 1) * vel
 
 
 # ---------------------------------------------------------------- calm layer
@@ -126,7 +128,10 @@ def calm():
                 cut = 650 + 350 * np.sin(np.pi * np.arange(n) / n)
                 v = lp(v, 900) * 0.5 + lp(v, 450) * 0.5 * (cut / 1000)
                 place(buf, v * e * 0.07, ci * BAR * 3, side * 0.55)
-    # bells: a falling motif every two bars, plus sparse chord tones
+    # bells: a falling motif every two bars, plus sparse chord tones. They go to their own bus,
+    # muffled and drowned in reverb so they sit far behind the pads.
+    pad_bus = buf
+    buf = np.zeros((2, N))
     motif = [(0.0, 3, 1.0), (0.75, 2, 0.7), (1.5, 1, 0.75), (3.0, 0, 0.55)]
     for bar in range(BARS):
         notes = CHORDS[bar // 3][0]
@@ -139,6 +144,11 @@ def calm():
                 if rng.uniform() < 0.18:
                     place(buf, fm_bell(hz(rng.choice(tones)), 2.5, rng.uniform(0.3, 0.6) * 0.2),
                           bar * BAR + e8 * BEAT / 2, rng.uniform(-0.8, 0.8))
+    bells = buf
+    for ch in range(2):
+        bells[ch] = lp(lp(bells[ch], 900, 2), 1400, 2)
+    bells = reverb(bells, 5.0, 1.4, 1200) * 0.35
+    buf = pad_bus + bells
     # distant wind
     wind = lp(hp(rng.uniform(-1, 1, N), 150), 600) * (0.5 + 0.5 * np.sin(2 * np.pi * t / 13.3))
     buf[0] += wind * 0.03

@@ -65,7 +65,7 @@ func _draw() -> void:
 		for p in r.spots:
 			var show: bool = r.scanned or (p.k == "vg" and r.comp.vg > 0.2 and sin(t * 3 + p.a * 5) > 0.85)
 			if show and p.k != "fe":
-				halo(r.pos + Vector2.from_angle(r.ang + p.a) * r.r * p.d, p.s * 3.5, D.ORE[p.k].col, 0.5)
+				halo(r.pos + Vector2.from_angle(r.ang + p.a) * r.r * p.d, p.s * 3.8, D.ORE[p.k].col, 0.62)
 		if r.prog > 0:
 			halo(r.pos, r.r * 0.9, Color("ffb43a"), minf(0.45, r.prog / 200.0))
 		match r.t:
@@ -97,8 +97,8 @@ func _draw() -> void:
 	# beams
 	if g.laser_on:
 		var k: float = g.laser_eff * g.P
-		line_halo(g.muzzle(false), g.laser_hit, g.laser_col, 12 + 10 * k, 0.28)
-		halo(g.laser_hit, 30 + 20 * k, g.laser_col, 0.85)
+		line_halo(g.muzzle(false), g.laser_hit, g.laser_col, 12 + 10 * k, 0.36)
+		halo(g.laser_hit, 34 + 24 * k, g.laser_col, 0.95)
 		halo(g.laser_hit, 14, D.WHITE_HOT, 0.9)
 		if g.target != null:
 			halo(g.target.pos + (g.laser_hit - g.target.pos) * 0.6, g.target.r, D.AMBER, 0.25 * g.P)
