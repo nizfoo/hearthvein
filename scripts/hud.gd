@@ -74,7 +74,9 @@ func _draw() -> void:
 		_bar(Rect2(bx, 30, bw, 5), r.prog / 100.0, D.ORE[r.t].col if sc else Color("e8d9b5"))
 		_txt(Vector2(bx, 54), "Stress", 12, ink8)
 		var over: bool = r.S > b.y if sc else r.S > 85
-		if over:
+		if r.get("warn", 0.0) > 0.0:
+			_txt(Vector2(W / 2, 55), "Unstable pocket: ease off!", 15, D.glow(D.AMBER if int(g.t_now * 10) % 2 == 0 else D.RED, 1.5), 1)
+		elif over:
 			_txt(Vector2(W / 2, 55), "Overcharging: ease off" if sc else "Stress critical: ease off", 15, D.glow(D.RED if int(g.t_now * 6) % 2 == 0 else D.AMBER, 1.5), 1)
 		else:
 			var lbl = "%s-class · %d units" % [D.ORE[r.t].n, r["yield"]] if sc else ("Scanning %d%%" % roundi(r.sc * 100) if r.sc > 0 and g.P == 0 else "Unscanned · cut power to scan")

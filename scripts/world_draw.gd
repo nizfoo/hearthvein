@@ -118,8 +118,11 @@ func _station(st: Dictionary) -> void:
 func _rock_points(r: Dictionary) -> PackedVector2Array:
 	var pts = PackedVector2Array()
 	var n: int = r.shape.size()
+	var jit = Vector2.ZERO
+	if r.get("warn", 0.0) > 0.0:
+		jit = Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5))
 	for i in n:
-		pts.append(r.pos + Vector2.from_angle(r.ang + i * TAU / n) * r.r * r.shape[i])
+		pts.append(r.pos + jit + Vector2.from_angle(r.ang + i * TAU / n) * r.r * r.shape[i])
 	return pts
 
 func _rock(r: Dictionary) -> void:

@@ -44,7 +44,7 @@ var MAT := {}
 const RT := {
 	"fe": {"r": 34.0, "c": 80.0, "w": 30.0, "k": 50.0, "lo": 35.0, "hi": 72.0, "rate": 9.0, "spike": 0.0, "sp": 10.0, "fd": 25.0, "ff": 0.2},
 	"co": {"r": 30.0, "c": 65.0, "w": 22.0, "k": 60.0, "lo": 42.0, "hi": 66.0, "rate": 7.5, "spike": 0.18, "sp": 14.0, "fd": 50.0, "ff": 0.3},
-	"vg": {"r": 26.0, "c": 55.0, "w": 15.0, "k": 70.0, "lo": 50.0, "hi": 64.0, "rate": 6.5, "spike": 0.35, "sp": 18.0, "fd": 140.0, "ff": 0.8},
+	"vg": {"r": 26.0, "c": 55.0, "w": 15.0, "k": 70.0, "lo": 50.0, "hi": 64.0, "rate": 6.5, "spike": 0.25, "sp": 18.0, "fd": 140.0, "ff": 0.8},
 }
 const RANGE := 260.0
 const SCT := [1.6, 1.1, 0.75, 0.75]
@@ -66,7 +66,7 @@ func up_desc(id: String, l: int) -> String:
 	match id:
 		"laser": return "Extraction speed +25%% (now +%d%%)" % (l * 25)
 		"stab": return "Widens the safe stress band (now +%d each side)" % (l * 3)
-		"hold": return "+15 units of hold space (now %d)" % (30 + l * 15)
+		"hold": return "+15 units of hold space (now %d)" % (40 + l * 15)
 		"hull": return "+25 max hull (now %d)" % (100 + l * 25)
 		"thrust": return "+20%% top speed and handling (now +%d%%)" % (l * 20)
 		"scan": return "Scans take %ss at up to %d m.%s" % [str(SCT[l]), int(SCR[l]), " Passive survey: nearby rocks scan themselves." if l >= 3 else " Level 3 adds a passive survey."]

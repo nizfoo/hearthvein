@@ -56,7 +56,7 @@ func spec(id: String) -> bool:
 	return bool(d.spec.get(id, false))
 
 func cap() -> int:
-	return 30 + 15 * up("hold")
+	return 40 + 15 * up("hold")
 
 func max_hull() -> float:
 	return 100.0 + 25.0 * up("hull")

@@ -434,9 +434,18 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 	if on:
 		ship.a = (r.pos - ship.pos).angle()
 		r.S += (P * T.k * (1 + close) - r.S * 0.5) * dt
-		if randf() < T.spike * dt:
-			r.S += (12 + randf() * 8) * (0.5 if S.spec("prSteady") else 1.0)
-			flash = 0.4
+		# Spikes are telegraphed: the rock shudders for 0.6 s, then the pocket blows. A cooldown stops them stacking.
+		r["scd"] = maxf(0.0, r.get("scd", 0.0) - dt)
+		if r.get("warn", 0.0) > 0.0:
+			r.warn -= dt
+			if r.warn <= 0.0:
+				r.S += (12 + randf() * 8) * (0.5 if S.spec("prSteady") else 1.0)
+				r.scd = 1.8
+				flash = 0.4
+				buzz(25)
+		elif r.scd <= 0.0 and randf() < T.spike * dt:
+			r["warn"] = 0.6
+			buzz(10)
 		laser_on = true
 		laser_eff = eff
 		laser_hit = r.pos + (ship.pos - r.pos).normalized() * r.r * 0.9
@@ -444,11 +453,12 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 	else:
 		r.S += -r.S * 0.5 * dt
 	if on and r.S >= b.x and r.S <= b.y:
-		var dp: float = T.rate * eff * (0.5 + P) * (1 + 0.25 * S.up("laser")) * (1.1 if S.spec("prMaster") else 1.0) * dt
+		var heat_bonus: float = 0.7 + 0.6 * clampf((r.S - b.x) / (b.y - b.x), 0.0, 1.0)
+		var dp: float = T.rate * eff * (0.5 + P) * heat_bonus * (1 + 0.25 * S.up("laser")) * (1.1 if S.spec("prMaster") else 1.0) * dt
 		var mid = (b.x + b.y) / 2.0
 		var half = (b.y - b.x) / 2.0
 		r.prog += dp
-		r.qs += (1 - 0.7 * minf(1.0, absf(r.S - mid) / half)) * (0.6 + 0.4 * eff) * dp
+		r.qs += (1 - 0.6 * pow(minf(1.0, absf(r.S - mid) / half), 1.5)) * (0.75 + 0.25 * eff) * dp
 	if r.S >= 100 and r.t == "vg":
 		var dmg = roundi(T.fd * maxf(T.ff, minf(1.0, 1 - d / 150.0)))
 		hull -= dmg
@@ -572,7 +582,7 @@ func _salvage(dt: float, full: bool) -> void:
 				ship.a = (pw - ship.pos).angle()
 				var close = (45 - d) / 45.0 if d < 45 else 0.0
 				s_heat = maxf(0.0, s_heat + (P * 46 * (1 + close) - 16 * (1 + 0.3 * lvs)) * dt)
-				var dh = minf(p.hp, 0.55 * eff * P * (1 + 0.3 * lvs) * dt)
+				var dh = minf(p.hp, 0.75 * eff * P * (1 + 0.3 * lvs) * dt)
 				p.hp -= dh
 				w.acc += dh * 2
 				while w.acc >= 1 and cargo_used() < S.cap():
