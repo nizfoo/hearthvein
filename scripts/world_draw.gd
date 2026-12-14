@@ -10,6 +10,7 @@ const SHIP = preload("res://scripts/ship_art.gd")
 const ART = preload("res://scripts/art.gd")
 var hold_runes: PackedVector2Array
 var smelt_runes: PackedVector2Array
+var drill_runes: PackedVector2Array
 
 func _ready() -> void:
 	soft = preload("res://scripts/glow_draw.gd").make_dot(256)
@@ -17,6 +18,7 @@ func _ready() -> void:
 		stars.append({"p": Vector2(randf() * 2000, randf() * 2000), "s": randf_range(0.6, 1.8), "par": randf_range(0.15, 0.6), "a": randf_range(0.25, 0.8)})
 	hold_runes = ART.rune_ring(79.0, 26, 4.2, 7)
 	smelt_runes = ART.rune_ring(50.0, 16, 4.0, 19)
+	drill_runes = ART.rune_ring(24.0, 10, 3.0, 31)
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	nebulae = [
 		{"p": Vector2(0.85, 0.15), "r": 360.0, "c": Color("1b6f86")},
@@ -28,9 +30,19 @@ func _draw() -> void:
 	var cpos: Vector2 = g.cam.get_screen_center_position()
 	var tl: Vector2 = cpos - Vector2(g.W, g.H) / 2
 	_backdrop(tl, cpos)
+	if g.well != null:
+		_well(g.well)
+	if absf(D.DRILL_POS.x - cpos.x) < g.W / 2 + 200 and absf(D.DRILL_POS.y - cpos.y) < g.H / 2 + 200:
+		_drill()
 	for st in D.STA:
 		if absf(st.pos.x - cpos.x) < g.W / 2 + 260 and absf(st.pos.y - cpos.y) < g.H / 2 + 260:
 			_station(st)
+	for py in g.pylons:
+		if absf(py.pos.x - cpos.x) < g.W / 2 + 320 and absf(py.pos.y - cpos.y) < g.H / 2 + 320:
+			_pylon(py)
+	for wv in g.waves:
+		draw_arc(wv.o, wv.r, 0, TAU, 160, D.glow(D.ORE.th.col, 1.4, 0.55), 5.0)
+		draw_arc(wv.o, wv.r - 14, 0, TAU, 160, Color(1, 0.31, 0.64, 0.18), 18.0)
 	if g.target != null:
 		_target_marks(g.target)
 	for r in g.rocks:
@@ -88,9 +100,20 @@ var ruin_tex: Texture2D
 var ruin_size = Vector2.ZERO
 var ruin_seed = -1
 
+var biome = "hearth"
+
 ## Each sector gets its own distant ruins; called from launch().
 func reseed(n: int) -> void:
 	layout_seed = n
+
+## Biome colours the nebulae and decides which ruins hang in the distance.
+func set_biome(b: String) -> void:
+	biome = b
+	var B: Dictionary = D.BIOMES[b]
+	for i in nebulae.size():
+		nebulae[i].c = B.neb[i]
+	neb_tex = null
+	ruin_seed = -1
 
 ## Ruins are drawn once into an off-screen viewport at reduced resolution (soft, cheap), then shown as one texture.
 func _bake_ruins() -> void:
@@ -107,6 +130,7 @@ func _bake_ruins() -> void:
 	ruin_vp.size = Vector2i(roundi(full.x / 1.5), roundi(full.y / 1.5))
 	ruin_painter.sz = Vector2(ruin_vp.size)
 	ruin_painter.seed_v = layout_seed
+	ruin_painter.kinds = D.BIOMES[biome].ruins
 	ruin_painter.plate = plate_art()
 	if plate_art() == null and nebulae.size() > 0:
 		if neb_tex == null or neb_size != Vector2(g.W, g.H):
@@ -126,6 +150,7 @@ class RuinPainter extends Node2D:
 	const RIM := Color(0.42, 0.5, 0.66, 0.32)
 
 	var under: Texture2D
+	var kinds = [0, 1, 2]
 
 	var plate: Texture2D
 
@@ -148,9 +173,9 @@ class RuinPainter extends Node2D:
 			var w = sz.x * rng.randf_range(0.8, 1.2)
 			draw_texture_rect(tx, Rect2(Vector2(rng.randf_range(-0.3, 0.3) * sz.x, rng.randf_range(0.0, 0.5) * sz.y), Vector2(w, w)), false)
 			return
-		var kinds = [0, 1, 2]
-		kinds.shuffle()
-		for k in kinds.slice(0, 2):
+		var ks = kinds.duplicate()
+		ks.shuffle()
+		for k in ks.slice(0, 2):
 			match k:
 				0: _ring(rng)
 				1: _fleet(rng)
@@ -333,6 +358,71 @@ func _station(st: Dictionary) -> void:
 		_text_c(Vector2.from_angle(a) * (D.PORT_R + 48) + Vector2(0, 4), "ABC"[i], 12, D.BRASS)
 	_text_c(Vector2(0, -150), st.n, 14, st.col)
 	draw_set_transform(Vector2.ZERO, 0)
+
+## The deep-void drill beside the Hold. Each finished stage adds a visible layer; at 6 it fires.
+func _drill() -> void:
+	var st: int = int(S.d.drill)
+	var t: float = g.t_now
+	draw_set_transform(D.DRILL_POS, 0)
+	# ghost outline of what is still to come
+	draw_arc(Vector2.ZERO, 92, 0, TAU, 48, Color(0.79, 0.61, 0.29, 0.18), 1.0)
+	if st >= 1:  # foundation: an octagonal slab
+		draw_colored_polygon(_ngon(8, 90, 0.39), Color("1c1813"))
+		draw_polyline(_close(_ngon(8, 90, 0.39)), Color("6b5634"), 2.0)
+		for i in 8:
+			draw_rect(Rect2(Vector2.from_angle(i * TAU / 8) * 80 - Vector2(3, 3), Vector2(6, 6)), D.glow(D.AMBER, 1.3, 0.7))
+	if st >= 2:  # lattice frame: square truss with cross-bracing
+		for k in [56.0, 40.0]:
+			var sq = _ngon(4, k, PI / 4)
+			draw_polyline(_close(sq), D.BRASS, 2.0)
+		for i in 4:
+			var a = Vector2.from_angle(PI / 4 + i * PI / 2)
+			draw_line(a * 40, a * 56, D.BRASS, 2.0)
+			draw_line(a * 40, Vector2.from_angle(PI / 4 + (i + 1) * PI / 2) * 56, Color(0.79, 0.61, 0.29, 0.5), 1.0)
+	if st >= 3:  # resonator crown: a pink ring breathing
+		var k = 0.5 + 0.5 * sin(t * 1.6)
+		draw_arc(Vector2.ZERO, 32 + 2 * k, 0, TAU, 40, D.glow(D.ORE.th.col, 1.3, 0.5 + 0.4 * k), 2.5)
+	if st >= 4:  # lens array: cyan crystals at the corners
+		for i in 4:
+			var c = Vector2.from_angle(PI / 4 + i * PI / 2 + t * 0.1) * 66
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(4, 0), c + Vector2(0, 7), c + Vector2(-4, 0)]), D.glow(D.ORE.lu.col, 1.4, 0.9))
+	if st >= 5:  # rune-core: a turning band of runes
+		draw_set_transform(D.DRILL_POS, -t * 0.3)
+		draw_multiline(drill_runes, D.glow(D.MINT, 1.4, 0.8), 1.2)
+		draw_set_transform(D.DRILL_POS, 0)
+	# the bit: spins faster as the drill grows
+	var spin = t * (0.3 + 0.5 * st)
+	for i in 3:
+		var a = spin + i * TAU / 3
+		draw_line(Vector2.ZERO, Vector2.from_angle(a) * 22, Color("8a7a5a"), 4.0)
+	draw_circle(Vector2.ZERO, 8, Color("2a2219"))
+	if st >= 6:
+		draw_circle(Vector2.ZERO, 10 + 2 * sin(t * 6), D.glow(D.VIOLET, 2.0))
+	_text_c(Vector2(0, -112), "Deep-void drill · %s" % ("fired" if st >= 6 else "stage %d of 6" % st), 12, D.BRASS)
+	draw_set_transform(Vector2.ZERO, 0)
+
+func _well(w: Dictionary) -> void:
+	var t: float = g.t_now
+	for k in 5:
+		var r = 60.0 + k * 55.0 + fposmod(t * 30.0, 55.0)
+		draw_arc(w.pos, r, 0, TAU, 64, Color(0.64, 0.42, 1.0, 0.25 * (1.0 - r / 340.0)), 2.0)
+	draw_set_transform(w.pos, t * 0.6)
+	for i in 3:
+		draw_arc(Vector2.ZERO, 85, i * TAU / 3, i * TAU / 3 + 1.4, 24, D.glow(D.VIOLET, 1.5, 0.7), 3.0)
+	draw_set_transform(Vector2.ZERO, 0)
+	draw_circle(w.pos, 62, Color(0.0, 0.0, 0.0))
+	draw_arc(w.pos, 62, 0, TAU, 64, D.glow(D.VIOLET, 1.8), 1.5)
+
+func _pylon(py: Dictionary) -> void:
+	var dir = Vector2.from_angle(py.a)
+	draw_line(py.pos, py.pos + dir * py.len, Color(1, 0.24, 0.18, 0.18), 16.0)
+	draw_line(py.pos, py.pos + dir * py.len, D.glow(Color("ff5a3c"), 1.8, 0.9), 2.0)
+	draw_set_transform(py.pos, py.a)
+	draw_colored_polygon(PackedVector2Array([Vector2(-18, -10), Vector2(14, -6), Vector2(20, 0), Vector2(14, 6), Vector2(-18, 10)]), Color("201c18"))
+	draw_polyline(PackedVector2Array([Vector2(-18, -10), Vector2(14, -6), Vector2(20, 0), Vector2(14, 6), Vector2(-18, 10), Vector2(-18, -10)]), Color("6b5634"), 1.5)
+	draw_line(Vector2(-12, 0), Vector2(10, 0), D.glow(D.MINT, 1.3, 0.7), 1.2)
+	draw_set_transform(Vector2.ZERO, 0)
+	draw_circle(py.pos + dir * 20, 4, D.glow(Color("ff5a3c"), 2.4))
 
 ## Thin broken rings hovering around a hearth-core, never touching it: the "impossibly advanced" note.
 func _core_rings(t: float, col: Color, r0: float) -> void:

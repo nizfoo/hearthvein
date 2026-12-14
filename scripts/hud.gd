@@ -155,11 +155,17 @@ func _draw() -> void:
 		draw_rect(Rect2(mc + w.pos * sc_m - Vector2(2.5, 2.5), Vector2(5, 5)), Color("93a9bf"))
 	for r in g.rocks:
 		draw_rect(Rect2(mc + r.pos * sc_m - Vector2(1, 1), Vector2(2, 2)), D.ORE[r.t].col if r.scanned else Color("8a8478"))
+	if g.well != null:
+		draw_circle(mc + g.well.pos * sc_m, 3.5, D.VIOLET)
+	for py in g.pylons:
+		draw_rect(Rect2(mc + py.pos * sc_m - Vector2(1.5, 1.5), Vector2(3, 3)), Color("ff5a3c"))
 	for c in g.chunks:
 		draw_rect(Rect2(mc + c.pos * sc_m - Vector2(1, 1), Vector2(2, 2)), ink)
 	for st in D.STA:
 		draw_rect(Rect2(mc + st.pos * sc_m - Vector2(3, 3), Vector2(6, 6)), st.col)
 	draw_circle(mc + g.ship.pos * sc_m, 2.5, Color.WHITE)
+	if g.biome != "hearth":
+		_txt(Vector2(mm.position.x, mm.end.y + 14), D.BIOMES[g.biome].n, 11, D.BIOMES[g.biome].col)
 
 	# ---- active contracts
 	var i = 0

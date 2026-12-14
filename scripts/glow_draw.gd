@@ -104,6 +104,15 @@ func _draw() -> void:
 					halo(wp, 14, D.RED, 0.45 + 0.25 * sin(t * 6))
 				if p.comp and not p.got:
 					halo(wp, 12, D.MINT, 0.55)
+	# hazards
+	if g.well != null and view.grow(300).has_point(g.well.pos):
+		halo(g.well.pos, 160, D.VIOLET, 0.35)
+	for py in g.pylons:
+		if view.grow(300).has_point(py.pos):
+			line_halo(py.pos, py.pos + Vector2.from_angle(py.a) * py.len, Color("ff5a3c"), 14, 0.22)
+			halo(py.pos, 40, D.MINT, 0.25)
+	if S.d.drill >= 3 and view.has_point(D.DRILL_POS):
+		halo(D.DRILL_POS, 50 + 10 * S.d.drill, D.MINT if S.d.drill >= 5 else D.ORE.th.col, 0.25 + 0.05 * S.d.drill)
 	# loose ore
 	for c in g.chunks:
 		halo(c.pos, 16, D.MAT[c.t].col, 0.7)

@@ -243,7 +243,10 @@ func render() -> void:
 	for j in S.d.jobs:
 		if g.job_left(j) <= 0:
 			ready_count += 1
-	go_btn.text = "Undock" if g.at_smelter else "Launch into a new sector"
+	var dest: String = S.d.get("biome", "hearth")
+	if not g.biome_open(dest):
+		dest = "hearth"
+	go_btn.text = "Undock" if g.at_smelter else ("Launch into a new sector" if dest == "hearth" else "Launch to %s" % D.BIOMES[dest].n)
 	if g.at_smelter:
 		_render_smelter()
 	else:
@@ -290,8 +293,9 @@ func _done(msg = null) -> void:
 func _render_hold() -> void:
 	_header("Hearthvein Hold", "Prospectors' Guild station", D.AMBER)
 	_note(g.run_log, D.AMBER)
-	var bar = _row(box, 6)
-	for tb in [["contracts", "Contracts"], ["market", "Market"], ["ship", "Ship"], ["guilds", "Guilds"]]:
+	_destinations()
+	var bar = _row(box, 4)
+	for tb in [["contracts", "Contracts"], ["market", "Market"], ["ship", "Ship"], ["guilds", "Guilds"], ["drill", "Drill"]]:
 		var id: String = tb[0]
 		var b = _btn(bar, tb[1], func(): _set_tab(id), true, tab != id, true)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -300,7 +304,120 @@ func _render_hold() -> void:
 		"market": _market()
 		"ship": _ship_tab()
 		"guilds": _guilds()
+		"drill": _drill()
 	_lbl(box, "Contracts completed: %d. Runs flown: %d. Material gathered: %d units. Progress saves on this device." % [S.d.done, S.d.runs, S.d.mined], 13, D.DIM)
+
+## Where the next sortie goes: one chip per biome the drill has opened.
+func _destinations() -> void:
+	var open = D.BIOME_ORDER.filter(func(b): return g.biome_open(b))
+	if open.size() <= 1:
+		return
+	_lbl(box, "Next sortie", 13, D.DIM)
+	var flow = HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	box.add_child(flow)
+	var cur: String = S.d.get("biome", "hearth")
+	for b in open:
+		var bb: String = b
+		var btn = _btn(flow, ("● " if cur == b else "") + D.BIOMES[b].n, func(): S.d.biome = bb; _done(), true, cur != b, true)
+		if cur == b:
+			btn.add_theme_color_override("font_color", D.BIOMES[b].col.darkened(0.6))
+	_lbl(box, D.BIOMES[cur].d if D.BIOMES.has(cur) else "", 13, D.DIM)
+
+# ---------------------------------------------------------------- the deep-void drill
+func _drill() -> void:
+	var st: int = int(S.d.drill)
+	_section("The deep-void drill")
+	_lbl(box, "A guild megaproject beside the Hold. Every stage you finish opens a deeper biome. Contributions come from your stores.", 13, D.DIM)
+	for i in D.DRILL.size():
+		var stg: Dictionary = D.DRILL[i]
+		var unl = ""
+		for b in D.BIOME_ORDER:
+			if int(D.BIOMES[b].stage) == i + 1:
+				unl = D.BIOMES[b].n
+		var done = i < st
+		var cur = i == st
+		var v = _card(box, D.MINT if done else (D.AMBER if cur else Color(0, 0, 0, 0)))
+		var r = _row(v)
+		_lbl(r, "%d. %s" % [i + 1, stg.n], 19, D.INK if (done or cur) else D.DIM, true)
+		var tag = _lbl(r, "Built" if done else ("In progress" if cur else "Locked"), 13, D.MINT if done else (D.AMBER if cur else D.DIM))
+		tag.size_flags_horizontal = Control.SIZE_SHRINK_END
+		tag.autowrap_mode = TextServer.AUTOWRAP_OFF
+		if done or cur:
+			_lbl(v, stg.d, 13, D.DIM)
+		if unl != "":
+			_lbl(v, ("Opened " if done else "Opens ") + unl, 13, D.BIOMES[D.BIOME_ORDER[i + 1]].col if (done or cur) else D.DIM)
+		elif i == D.DRILL.size() - 1:
+			_lbl(v, "Fires the drill. Unlocks the Voidbreaker livery.", 13, D.VIOLET if (done or cur) else D.DIM)
+		if cur:
+			var paid: Dictionary = S.d.drill_paid
+			var tot = 0.0
+			var got = 0.0
+			for k in stg.c:
+				var need: int = stg.c[k]
+				var have: int = int(paid.get(k, 0))
+				tot += need
+				got += have
+				var stock: int = S.d.credits if k == "cr" else int(S.d.stores.get(k, 0))
+				var nm: String = "Credits" if k == "cr" else D.MAT[k].n
+				_lbl(v, "%s: %d / %d%s" % [nm, have, need, "" if have >= need else "  (you have %d)" % stock], 14, D.MINT if have >= need else (D.INK if stock > 0 else Color("ef8a75")))
+			_bar(v, got / tot, D.AMBER)
+			_btn(v, "Contribute what I have", _contribute, _can_contribute())
+	if st >= D.DRILL.size():
+		_note("The drill has fired. Its light runs down into the deep, and the guilds sing your clan's name.", D.VIOLET)
+
+func _can_contribute() -> bool:
+	var st: int = int(S.d.drill)
+	if st >= D.DRILL.size():
+		return false
+	for k in D.DRILL[st].c:
+		var left: int = int(D.DRILL[st].c[k]) - int(S.d.drill_paid.get(k, 0))
+		var stock: int = S.d.credits if k == "cr" else int(S.d.stores.get(k, 0))
+		if left > 0 and stock > 0:
+			return true
+	return false
+
+func _contribute() -> void:
+	var st: int = int(S.d.drill)
+	var stg: Dictionary = D.DRILL[st]
+	var parts = []
+	for k in stg.c:
+		var left: int = int(stg.c[k]) - int(S.d.drill_paid.get(k, 0))
+		if left <= 0:
+			continue
+		var q: int
+		if k == "cr":
+			q = mini(left, S.d.credits)
+			S.d.credits -= q
+		else:
+			q = mini(left, int(S.d.stores.get(k, 0)))
+			S.d.stores[k] -= q
+		if q > 0:
+			S.d.drill_paid[k] = int(S.d.drill_paid.get(k, 0)) + q
+			parts.append("%d %s" % [q, "cr" if k == "cr" else D.MAT[k].n])
+	var complete = true
+	for k in stg.c:
+		if int(S.d.drill_paid.get(k, 0)) < int(stg.c[k]):
+			complete = false
+	if complete:
+		S.d.drill = st + 1
+		S.d.drill_paid = {}
+		A.play("contract")
+		var msg = "Stage %d, %s, is built!" % [st + 1, stg.n]
+		for b in D.BIOME_ORDER:
+			if int(D.BIOMES[b].stage) == st + 1:
+				msg += " %s is open: pick it under Next sortie. %s" % [D.BIOMES[b].n, D.BIOMES[b].d]
+				S.d.biome = b
+		if S.d.drill >= D.DRILL.size():
+			msg = "Ignition! The deep-void drill fires, a spear of violet light into the deep. The Voidbreaker livery is yours."
+		_done(msg)
+	else:
+		if parts.is_empty():
+			_done("Nothing in your stores that this stage still needs.")
+			return
+		A.play("pickup", -4.0, 0.8)
+		_done("Contributed %s to the %s." % [", ".join(parts), stg.n.to_lower()])
 
 func _cycle_gfx() -> void:
 	var cur = g.GFX.find(S.d.get("gfx", "balanced"))
@@ -496,9 +613,11 @@ func _chips(key: String, src: Dictionary) -> void:
 	box.add_child(flow)
 	for id in src:
 		var o: Dictionary = src[id]
-		var ok: bool = not o.has("g") or g.tier_of(o.g) >= o.t
+		var ok: bool = (not o.has("g") or g.tier_of(o.g) >= o.t) and (not o.has("drill") or int(S.d.drill) >= int(o.drill))
 		var cur: bool = S.d.cos[key] == id
-		var label: String = o.n if ok else "%s · %s %s" % [o.n, D.GUILDS[o.g].n.split(" ")[0], D.TNAME[o.t]]
+		var label: String = o.n
+		if not ok:
+			label = "%s · drill fired" % o.n if o.has("drill") else "%s · %s %s" % [o.n, D.GUILDS[o.g].n.split(" ")[0], D.TNAME[o.t]]
 		var b = _btn(flow, label, func(): _cos(key, id), ok, not cur, true)
 		if cur:
 			b.text = "● " + label

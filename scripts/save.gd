@@ -7,7 +7,7 @@ var d = {}
 func defaults() -> Dictionary:
 	return {
 		"credits": 0,
-		"stores": {"fe": 0, "co": 0, "vg": 0, "lu": 0, "th": 0, "ri": 0, "sc": 0, "cp": 0, "fi": 0, "ci": 0, "vi": 0, "li": 0, "ti": 0},
+		"stores": {"fe": 0, "co": 0, "vg": 0, "lu": 0, "th": 0, "ri": 0, "sc": 0, "cp": 0, "rl": 0, "fi": 0, "ci": 0, "vi": 0, "li": 0, "ti": 0},
 		"up": {"laser": 0, "stab": 0, "hold": 0, "hull": 0, "thrust": 0, "scan": 0, "scrape": 0, "vac": 0, "cryo": 0, "tune": 0},
 		"hull": 100.0,
 		"runs": 0, "mined": 0, "done": 0, "intro": false,
@@ -17,6 +17,7 @@ func defaults() -> Dictionary:
 		"active": [],
 		"cos": {"liv": "base", "trl": "base"},
 		"spec": {},
+		"drill": 0, "drill_paid": {}, "biome": "hearth",
 	}
 
 func _ready() -> void:
@@ -39,6 +40,9 @@ func load_save() -> void:
 		else:
 			d[k] = j[k]
 	# JSON brings numbers back as floats; counters are ints.
+	for kk in d.drill_paid:
+		d.drill_paid[kk] = int(d.drill_paid[kk])
+	d.drill = int(d.drill)
 	for grp in ["stores", "up", "rep"]:
 		for kk in d[grp]:
 			d[grp][kk] = int(d[grp][kk])

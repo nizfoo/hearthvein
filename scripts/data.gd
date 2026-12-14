@@ -33,6 +33,7 @@ const OREK := ["fe", "co", "ri", "th", "lu", "vg"]
 const XTRA := {
 	"sc": {"n": "Salvage scrap", "col": Color("8f969f"), "price": 8},
 	"cp": {"n": "Salvaged component", "col": Color("4dffb5"), "price": 90},
+	"rl": {"n": "Ancestor relic", "col": Color("f2dc8c"), "price": 160},
 }
 const ING := {
 	"fi": {"n": "Ferrite ingot", "col": Color("e4dfd2"), "price": 14},
@@ -44,7 +45,7 @@ const ING := {
 ## Smeltable material. Rimefrost is not: it sublimates in a warm hold and is sold or delivered as is.
 const RAW := ["fe", "co", "vg", "lu", "th", "sc"]
 const REF := ["fi", "ci", "vi", "li", "ti"]
-const ALL := ["fe", "co", "vg", "lu", "th", "ri", "sc", "cp", "fi", "ci", "vi", "li", "ti"]
+const ALL := ["fe", "co", "vg", "lu", "th", "ri", "sc", "cp", "rl", "fi", "ci", "vi", "li", "ti"]
 const REFOF := {"fe": "fi", "co": "ci", "vg": "vi", "lu": "li", "th": "ti", "sc": "fi"}
 var MAT = {}
 
@@ -123,6 +124,7 @@ const LIV := {
 	"pr": {"n": "Guild brass", "col": Color("e8b84e"), "g": "pr", "t": 1},
 	"fw": {"n": "Ember red", "col": Color("c9583a"), "g": "fw", "t": 1},
 	"sl": {"n": "Void slate", "col": Color("93a9bf"), "g": "sl", "t": 1},
+	"vb": {"n": "Voidbreaker", "col": Color("7a5cff"), "drill": 6},
 }
 const TRL := {
 	"base": {"n": "Standard burn", "col": Color("ffab2e")},
@@ -138,6 +140,40 @@ const SPECS := [
 	{"id": "slWard", "g": "sl", "t": 2, "n": "Ancestor's ward", "d": "Once per sortie, a killing blow leaves you on 1 hull.", "c": {"cr": 600, "ci": 6}},
 	{"id": "slDrive", "g": "sl", "t": 4, "n": "Lodge drive", "d": "+15% top speed, and a full hold barely slows you.", "c": {"cr": 1400, "ci": 10, "vi": 6}},
 ]
+# ---- Biomes. Each drill stage finished unlocks the next one. flav = share of rock clusters given over to a class.
+const BIOME_ORDER := ["hearth", "rime", "thrum", "glass", "grave", "maw"]
+const BIOMES := {
+	"hearth": {"n": "The Hearthward", "col": Color("ffab2e"), "stage": 0, "hz": "", "flav": {}, "vg": 1.0, "rocks": 1.0, "wrecks": 1.0,
+		"neb": [Color("1b6f86"), Color("5a2a9e"), Color("7a2414")], "ruins": [0, 1, 2], "dust": Color(0.94, 0.9, 0.83, 0.22),
+		"d": "Home space in the Hold's warm haze. Ferrite and Corundite, with Voidglass at the fringe. No hazards."},
+	"rime": {"n": "Rimeveil", "col": Color("dff3ff"), "stage": 1, "hz": "cold", "flav": {"ri": 0.85}, "vg": 0.6, "rocks": 1.0, "wrecks": 0.7,
+		"neb": [Color("6f9fc4"), Color("26476e"), Color("b8d3ea")], "ruins": [2, 1], "dust": Color(0.9, 0.96, 1.0, 0.45),
+		"d": "Pale fog and drifting ice, rich in Rimefrost. The cold slows your engines and your scraper's cooling, but keeps Rimefrost frozen twice as long."},
+	"thrum": {"n": "Thrumfield", "col": Color("ff4fa3"), "stage": 2, "hz": "wave", "flav": {"th": 0.75}, "vg": 0.8, "rocks": 1.0, "wrecks": 0.8,
+		"neb": [Color("8a1f5c"), Color("3b1a6b"), Color("c23c7a")], "ruins": [0, 1], "dust": Color(1.0, 0.7, 0.85, 0.25),
+		"d": "Thrumstone country. Resonance waves sweep the field every half minute and jolt every rock they cross. Ease off when one is coming."},
+	"glass": {"n": "Glasswaste", "col": Color("5ee6ff"), "stage": 3, "hz": "glare", "flav": {"lu": 0.75}, "vg": 1.0, "rocks": 1.0, "wrecks": 0.8,
+		"neb": [Color("1a8a9e"), Color("1f3f8a"), Color("6fd6e8")], "ruins": [1, 2], "dust": Color(0.7, 0.95, 1.0, 0.3),
+		"d": "Lumenite spires refract the starlight. The glare halves your scanner's reach and slows every scan."},
+	"grave": {"n": "The Ancestor Grave", "col": Color("4dffb5"), "stage": 4, "hz": "warden", "flav": {}, "vg": 1.0, "rocks": 0.5, "wrecks": 2.6,
+		"neb": [Color("1c5a46"), Color("2a2a52"), Color("4a3a1c")], "ruins": [0, 1, 2], "dust": Color(0.75, 1.0, 0.85, 0.25),
+		"d": "A graveyard of ancestral ships, full of salvage and Ancestor relics. Warden pylons still sweep it with killing beams. Learn their rhythm."},
+	"maw": {"n": "Voidmaw", "col": Color("a46bff"), "stage": 5, "hz": "well", "flav": {"th": 0.2, "lu": 0.2}, "vg": 3.0, "rocks": 1.1, "wrecks": 0.8,
+		"neb": [Color("3a1470"), Color("12082e"), Color("6a2aa0")], "ruins": [0, 2], "dust": Color(0.8, 0.65, 1.0, 0.25),
+		"d": "Bent starlight around a gravity well. Voidglass everywhere. The well drags your ship and loose ore toward its heart, and its heart kills."},
+}
+
+# ---- The deep-void drill, raised beside the Hold one stage at a time.
+const DRILL_POS := Vector2(-380, 300)
+const DRILL := [
+	{"n": "Foundation", "d": "Anchor a platform to the Hold's bedrock.", "c": {"cr": 600, "fi": 20, "sc": 30}},
+	{"n": "Lattice frame", "d": "Raise the frame that will carry the bit.", "c": {"cr": 1200, "fi": 30, "ci": 10, "ri": 20}},
+	{"n": "Resonator crown", "d": "Thrum cores tune the bit to the void's frequency.", "c": {"cr": 2000, "ci": 15, "ti": 8}},
+	{"n": "Lens array", "d": "Lumen lenses focus the cutting light.", "c": {"cr": 3000, "li": 10, "vi": 6}},
+	{"n": "Rune-core", "d": "Ancestor relics wake the old runes. The drill remembers what it is for.", "c": {"cr": 4500, "rl": 6, "ci": 20, "li": 8, "ti": 8}},
+	{"n": "Ignition", "d": "Feed it Voidglass and relics, and fire the drill into the deep.", "c": {"cr": 8000, "vi": 15, "rl": 10}},
+]
+
 const WNAMES := ["Derelict hauler", "Gutted prospector", "Lost survey skiff", "Broken ore barge", "Burnt-out tug"]
 const CELL := 18.0
 

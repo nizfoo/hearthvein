@@ -233,21 +233,21 @@ func comp_txt(r: Dictionary) -> String:
 # ------------------------------------------------------------------ sector generation
 func gen_sector() -> void:
 	rocks.clear()
-	var n = 5 + randi() % 3
+	var B: Dictionary = D.BIOMES[biome]
+	var n = roundi((5 + randi() % 3) * B.rocks)
 	for c in n:
 		var a = randf() * TAU
 		var dist = randf_range(500, 1900)
 		var cen = Vector2.from_angle(a) * dist
 		var tier = dist / 1900.0
-		# Some clusters are a field of one of the newer classes. Rimefrost lies out at the cold fringe.
+		# The biome decides which clusters are given over to one of the special classes.
 		var flavor = ""
 		var roll = randf()
-		if dist > 1350 and roll < 0.3:
-			flavor = "ri"
-		elif dist > 850 and roll < 0.5:
-			flavor = "th"
-		elif dist > 650 and roll < 0.7:
-			flavor = "lu"
+		for fk in B.flav:
+			if roll < B.flav[fk]:
+				flavor = fk
+				break
+			roll -= B.flav[fk]
 		var m = 6 + randi() % 7
 		for i in m:
 			var p = cen + Vector2(_gauss(), _gauss()) * 260
@@ -255,7 +255,7 @@ func gen_sector() -> void:
 				continue
 			var comp = {}
 			var t = ""
-			if flavor != "" and randf() < 0.7:
+			if flavor != "" and randf() < 0.8:
 				t = flavor
 				var main = randf_range(0.45, 0.8)
 				var side = randf_range(0.0, 1.0 - main)
@@ -265,7 +265,7 @@ func gen_sector() -> void:
 			else:
 				var wf = randf_range(0.3, 1.0) * (1.25 - tier)
 				var wc = randf() * (0.15 + tier)
-				var wv = randf_range(0.08, 0.5) * (0.3 + tier) if randf() < 0.08 + 0.5 * tier else 0.0
+				var wv = randf_range(0.08, 0.5) * (0.3 + tier) if randf() < (0.08 + 0.5 * tier) * B.vg else 0.0
 				comp = {"fe": wf, "co": wc, "vg": wv}
 			var sl = randf_range(0.1, 0.4) if t != "ri" else randf_range(0.05, 0.15)
 			var sm = 0.0
@@ -326,7 +326,7 @@ func _gauss() -> float:
 
 func gen_wrecks() -> void:
 	wrecks.clear()
-	var want = 2 + randi() % 2
+	var want = roundi((2 + randi() % 2) * D.BIOMES[biome].wrecks)
 	var tries = 0
 	while wrecks.size() < want and tries < 50:
 		tries += 1
@@ -361,7 +361,7 @@ func gen_wrecks() -> void:
 				pl.fuel = true
 		var R = maxf(cols, rows) * D.CELL / 2.0 + 10.0
 		rocks = rocks.filter(func(r): return r.home.distance_to(p) > R + r.r + 40)
-		wrecks.append({"pos": p, "ang": randf() * TAU, "spin": randf_range(-0.03, 0.03), "plates": plates, "R": R,
+		wrecks.append({"pos": p, "ang": randf() * TAU, "spin": randf_range(-0.03, 0.03), "plates": plates, "R": R, "relic": biome == "grave" and randf() < 0.8,
 			"name": D.WNAMES.pick_random(), "scanned": false, "sc": 0.0, "acc": 0.0})
 
 func w_local(w: Dictionary, p: Vector2) -> Vector2:
@@ -530,8 +530,9 @@ func update(dt: float) -> void:
 		return
 	var hold_frac = float(cargo_used()) / S.cap() * (0.3 if S.spec("slDrive") else 1.0)
 	var thr = S.up("thrust")
-	var acc = 3.0 * (1 + 0.2 * thr) * (1 - 0.45 * hold_frac)
-	var ms = 140.0 * (1 + 0.2 * thr) * (1.15 if S.spec("slDrive") else 1.0) * (1 - 0.2 * hold_frac)
+	var cold = 0.85 if hz == "cold" else 1.0
+	var acc = 3.0 * (1 + 0.2 * thr) * (1 - 0.45 * hold_frac) * cold
+	var ms = 140.0 * (1 + 0.2 * thr) * (1.15 if S.spec("slDrive") else 1.0) * (1 - 0.2 * hold_frac) * cold
 	var inp = Vector2.ZERO
 	if stick != null:
 		inp = stick.v / 55.0
@@ -580,8 +581,8 @@ func update(dt: float) -> void:
 		locked = null
 	target = locked
 	var lv = S.up("scan")
-	if target != null and not target.scanned and P == 0.0 and target.pos.distance_to(ship.pos) - target.r < D.SCR[lv]:
-		target.sc += dt / D.SCT[lv]
+	if target != null and not target.scanned and P == 0.0 and target.pos.distance_to(ship.pos) - target.r < scan_range():
+		target.sc += dt / scan_time()
 		if target.sc >= 1.0:
 			target.scanned = true
 			fx.scan_pulse(target.pos, target.r)
@@ -617,6 +618,7 @@ func update(dt: float) -> void:
 	if not on and not sal_on and ship.vel.length() > 8:
 		ship.a = ship.vel.angle()
 
+	_hazards(dt)
 	_chunks(dt)
 	_sublimate(dt)
 	_tutorial(dt)
@@ -842,8 +844,8 @@ func _salvage(dt: float, full: bool) -> void:
 			var d = maxf(0.0, pw.distance_to(ship.pos) - 9)
 			var eff = exp(-pow((d - 45) / 25.0, 2))
 			sal_info = {"w": w, "p": p, "pw": pw, "d": d, "eff": eff}
-			if not w.scanned and P == 0.0 and w.pos.distance_to(ship.pos) - w.R < D.SCR[S.up("scan")]:
-				w.sc += dt / (D.SCT[S.up("scan")] * 1.5)
+			if not w.scanned and P == 0.0 and w.pos.distance_to(ship.pos) - w.R < scan_range():
+				w.sc += dt / (scan_time() * 1.5)
 				if w.sc >= 1:
 					w.scanned = true
 					fx.scan_pulse(w.pos, w.R)
@@ -893,12 +895,128 @@ func _salvage(dt: float, full: bool) -> void:
 				if p.hp <= 0 and p.comp and not p.got:
 					p.got = true
 					var a = randf() * TAU
-					chunks.append({"t": "cp", "n": 1, "pos": pw, "vel": Vector2.from_angle(a) * 25, "ang": 0.0, "spin": randf_range(-2, 2)})
-					fx.burst(pw, D.glow(D.MINT, 2.5), 24, 60, 1.0, 2.5)
-					core("A component broke loose. Grab it.")
+					var relic: bool = w.get("relic", false) and randf() < 0.55
+					chunks.append({"t": "rl" if relic else "cp", "n": 1, "pos": pw, "vel": Vector2.from_angle(a) * 25, "ang": 0.0, "spin": randf_range(-2, 2)})
+					fx.burst(pw, D.glow(D.MAT["rl" if relic else "cp"].col, 2.5), 24, 60, 1.0, 2.5)
+					core("An Ancestor relic, still warm. Grab it." if relic else "A component broke loose. Grab it.")
 	if not sal_on:
-		s_heat = maxf(0.0, s_heat - 30 * (1 + 0.3 * lvs) * dt)
+		s_heat = maxf(0.0, s_heat - 30 * (1 + 0.3 * lvs) * dt * (0.5 if hz == "cold" else 1.0))
 	s_lock = maxf(0.0, s_lock - dt)
+
+# ------------------------------------------------------------------ biomes and hazards
+var biome = "hearth"
+var hz = ""
+var waves = []
+var wave_t = 20.0
+var wave_told = false
+var well = null
+var pylons = []
+var beam_told = false
+
+func biome_open(b: String) -> bool:
+	return D.BIOMES.has(b) and int(S.d.drill) >= int(D.BIOMES[b].stage)
+
+func scan_range() -> float:
+	return D.SCR[S.up("scan")] * (0.5 if hz == "glare" else 1.0)
+
+func scan_time() -> float:
+	return D.SCT[S.up("scan")] * (1.6 if hz == "glare" else 1.0)
+
+func _gen_hazards() -> void:
+	waves.clear()
+	wave_t = randf_range(14, 20)
+	wave_told = false
+	well = null
+	pylons.clear()
+	beam_told = false
+	if hz == "well":
+		for i in 30:
+			var p = Vector2.from_angle(randf() * TAU) * randf_range(1200, 1700)
+			if p.distance_to(D.STA[1].pos) > 900:
+				well = {"pos": p, "R": 1000.0}
+				break
+		if well != null:
+			rocks = rocks.filter(func(r): return r.home.distance_to(well.pos) > 260)
+			wrecks = wrecks.filter(func(w): return w.pos.distance_to(well.pos) > 360)
+	if hz == "warden":
+		for w in wrecks:
+			if pylons.size() >= 5:
+				break
+			var p = w.pos + Vector2.from_angle(randf() * TAU) * (w.R + 140)
+			if p.length() < 500:
+				continue
+			pylons.append({"pos": p, "a": randf() * TAU, "spd": randf_range(0.35, 0.6) * (1 if randf() < 0.5 else -1), "len": 300.0})
+
+func _hazards(dt: float) -> void:
+	match hz:
+		"wave":
+			wave_t -= dt
+			if wave_t < 4.0 and not wave_told:
+				wave_told = true
+				core("Resonance wave building! It will jolt every rock it crosses. Ease off your laser.")
+				buzz(20)
+			if wave_t <= 0:
+				wave_t = randf_range(24, 34)
+				wave_told = false
+				var o = ship.pos + Vector2.from_angle(randf() * TAU) * 1400
+				waves.append({"o": o, "r": 0.0, "hit": {}})
+				A.play("spike", -2.0, 0.5)
+			for wv in waves:
+				var r0 = wv.r
+				wv.r += 320.0 * dt
+				for rk in rocks:
+					var dd = rk.pos.distance_to(wv.o)
+					if dd >= r0 and dd < wv.r:
+						rk.S += 18.0
+						rk["warn"] = 0.0
+						fx.burst(rk.pos, D.glow(D.ORE.th.col, 2.0), 12, 70, 0.6, 1.8)
+				var sd = ship.pos.distance_to(wv.o)
+				if sd >= r0 and sd < wv.r:
+					shake = 0.35
+					flash = 0.2
+					buzz(40)
+			waves = waves.filter(func(wv): return wv.r < 3200.0)
+		"well":
+			if well == null:
+				return
+			var dv: Vector2 = well.pos - ship.pos
+			var d = dv.length()
+			if d < well.R and d > 1:
+				var k = pow(1.0 - d / well.R, 1.4)
+				ship.vel += dv / d * 220.0 * k * dt
+				if d < 70:
+					hull -= 40.0 * dt
+					cause = "The Voidmaw's heart tore the ship apart."
+					shake = 0.4
+					if toast_t <= 0:
+						core("You are inside the well's heart! Full thrust outward!")
+			for c in chunks:
+				var cv: Vector2 = well.pos - c.pos
+				var cd = cv.length()
+				if cd < well.R and cd > 1:
+					c.vel += cv / cd * 110.0 * pow(1.0 - cd / well.R, 1.6) * dt
+					if cd < 40:
+						c.n = 0
+			chunks = chunks.filter(func(c): return c.n > 0)
+		"warden":
+			for py in pylons:
+				py.a += py.spd * dt
+				var dir = Vector2.from_angle(py.a)
+				var rel: Vector2 = ship.pos - py.pos
+				var along = rel.dot(dir)
+				var perp = absf(rel.cross(dir))
+				if along > 0 and along < py.len and perp < 12:
+					hull -= 32.0 * dt
+					cause = "A warden pylon's beam cut through the hull."
+					flash = 0.25
+					if not beam_told:
+						beam_told = true
+						core("Warden beam! The old pylons still guard the dead. Time your crossing.")
+					buzz(15)
+				# pylons are solid
+				if rel.length() < 26 and rel.length() > 0:
+					ship.pos = py.pos + rel.normalized() * 26
+					ship.vel *= -0.3
 
 var subl_t = 0.0
 var wisp_t = 0.0
@@ -913,7 +1031,7 @@ func _sublimate(dt: float) -> void:
 	if wisp_t <= 0:
 		wisp_t = 0.25
 		fx.burst(ship.pos + Vector2(randf_range(-8, 8), randf_range(-8, 8)), D.ORE.ri.col, 2, 18, 1.2, 2.5, 0.8, 180.0, Vector2.RIGHT, false)
-	var per: float = D.SUBL[S.up("cryo")]
+	var per: float = D.SUBL[S.up("cryo")] * (2.0 if hz == "cold" else 1.0)
 	if per <= 0:
 		return
 	if not subl_told:
@@ -1068,7 +1186,13 @@ func launch() -> void:
 	ward_used = false
 	subl_told = false
 	min_h = 1.0
+	biome = str(S.d.get("biome", "hearth"))
+	if not biome_open(biome):
+		biome = "hearth"
+	hz = D.BIOMES[biome].hz
 	drawer.reseed(S.d.runs + 1)
+	drawer.set_biome(biome)
+	fx.dust.color = D.BIOMES[biome].dust
 	gen_sector()
 	gen_wrecks()
 	s_heat = 0
@@ -1084,6 +1208,9 @@ func launch() -> void:
 	fx.reset()
 	var lines = ["Fresh sector charted. Richer rock lies farther out.", "The Ancestors favour the patient miner.", "Mind the stress band, prospector.", "Sector mapped. Voidglass reads strongest at the fringe."]
 	core("Systems online. Tap a rock to mine it or a wreck to salvage it, slide power to cut. Dock nose-first into a port." if S.d.runs == 1 else lines[S.d.runs % 4])
+	_gen_hazards()
+	if biome != "hearth":
+		core("%s. %s" % [D.BIOMES[biome].n, D.BIOMES[biome].d])
 	if not S.d.get("tut_done", false):
 		start_tutorial()
 
