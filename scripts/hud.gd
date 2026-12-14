@@ -1,0 +1,238 @@
+extends Control
+## In-flight HUD, drawn in screen space. Same six lights as the world: colour is state.
+
+var g  # main.gd
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	size = get_viewport().get_visible_rect().size
+	get_viewport().size_changed.connect(func(): size = get_viewport().get_visible_rect().size)
+
+func _txt(pos: Vector2, s: String, size: int, col: Color, align := 0, font: Font = null) -> void:
+	var f: Font = font if font else D.font_body
+	var w = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var x = pos.x - (w / 2 if align == 1 else (w if align == 2 else 0.0))
+	draw_string(f, Vector2(x, pos.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+func _bar(r: Rect2, frac: float, col: Color, bg := Color(0.94, 0.9, 0.83, 0.08)) -> void:
+	draw_rect(r, bg)
+	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(frac, 0, 1), r.size.y)), col)
+
+func _vbar(r: Rect2, frac: float, col: Color) -> void:
+	var f = clampf(frac, 0, 1)
+	draw_rect(r, Color(0.94, 0.9, 0.83, 0.12))
+	draw_rect(Rect2(r.position.x, r.end.y - r.size.y * f, r.size.x, r.size.y * f), col)
+
+func _wrap(s: String, w: float, size: int) -> Array:
+	var out = []
+	var line = ""
+	for word in s.split(" "):
+		var t = word if line == "" else line + " " + word
+		if D.font_body.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > w and line != "":
+			out.append(line)
+			line = word
+		else:
+			line = t
+	out.append(line)
+	return out
+
+func _draw() -> void:
+	var W: float = g.W
+	var H: float = g.H
+	if g.boom > 0:
+		draw_rect(Rect2(0, 0, W, H), Color(1, 0.47, 0.31, g.boom * 0.3))
+	if g.docked and g.tow == null:
+		return
+	var cpos: Vector2 = g.cam.get_screen_center_position()
+	var ink = D.INK
+	var ink8 = Color(ink.r, ink.g, ink.b, 0.8)
+	# ---- top panel
+	draw_rect(Rect2(0, 0, W, 64), Color(0.024, 0.027, 0.039, 0.85))
+	draw_rect(Rect2(0, 64, W, 2), D.BRASS)
+	var bx = 12.0
+	var bw = W - 24
+	var gx = W / 2
+	var gy = H / 2 + 30
+	var gh = 96.0
+	var gt = gy - gh / 2
+	if g.target != null and g.tow == null:
+		var r: Dictionary = g.target
+		var T: Dictionary = D.RT[r.t]
+		var b: Vector2 = g.band(T)
+		var d: float = r.pos.distance_to(g.ship.pos) - r.r
+		var eff = exp(-pow((d - T.c) / T.w, 2))
+		var sc: bool = r.scanned
+		var in_w: bool = r.S >= b.x and r.S <= b.y
+		var mcol: Color = (D.RED if r.S > 85 else Color("e8d9b5")) if not sc else (D.AMBER if r.S > b.y else (D.MINT if in_w else D.DIM))
+		draw_rect(Rect2(bx, 12, bw, 12), Color(0.94, 0.9, 0.83, 0.08))
+		if sc:
+			draw_rect(Rect2(bx + bw * b.x / 100, 12, bw * (b.y - b.x) / 100, 12), Color(0.3, 1, 0.71, 0.35))
+		draw_rect(Rect2(bx + bw * 0.9, 12, bw * 0.1, 12), Color(1, 0.24, 0.18, 0.45))
+		draw_rect(Rect2(bx + bw * minf(1, r.S / 100) - 2, 8, 4, 20), D.glow(mcol, 1.6))
+		if g.flash > 0 and int(g.flash * 10) % 2 == 1:
+			draw_rect(Rect2(bx, 12, bw, 12), D.glow(D.RED, 2), false, 2)
+		_bar(Rect2(bx, 30, bw, 5), r.prog / 100.0, D.ORE[r.t].col if sc else Color("e8d9b5"))
+		_txt(Vector2(bx, 54), "Stress", 12, ink8)
+		var over: bool = r.S > b.y if sc else r.S > 85
+		if over:
+			_txt(Vector2(W / 2, 55), "Overcharging: ease off" if sc else "Stress critical: ease off", 15, D.glow(D.RED if int(g.t_now * 6) % 2 == 0 else D.AMBER, 1.5), 1)
+		else:
+			var lbl = "%s-class · %d units" % [D.ORE[r.t].n, r["yield"]] if sc else ("Scanning %d%%" % roundi(r.sc * 100) if r.sc > 0 and g.P == 0 else "Unscanned · cut power to scan")
+			_txt(Vector2(W / 2, 54), lbl, 12, ink8, 1)
+		_txt(Vector2(W - 12, 54), "Out of range" if d >= D.RANGE else "Eff %d%%" % roundi(eff * 100), 12, ink8, 2)
+		if d < D.RANGE:
+			var lx = gx - 50
+			var rx = gx + 42
+			draw_rect(Rect2(lx - 3, gt - 3, 14, gh + 6), Color(0.024, 0.027, 0.039, 0.75))
+			draw_rect(Rect2(rx - 3, gt - 3, 19, gh + 6), Color(0.024, 0.027, 0.039, 0.75))
+			draw_rect(Rect2(lx, gt, 8, gh), Color(0.94, 0.9, 0.83, 0.12))
+			if sc:
+				draw_rect(Rect2(lx, gt + gh * (1 - b.y / 100), 8, gh * (b.y - b.x) / 100), Color(0.3, 1, 0.71, 0.5))
+			draw_rect(Rect2(lx, gt, 8, gh * 0.1), Color(1, 0.24, 0.18, 0.65))
+			draw_rect(Rect2(lx - 5, gt + gh * (1 - minf(1, r.S / 100)) - 2, 18, 4), D.glow(mcol, 1.8))
+			_vbar(Rect2(rx, gt, 8, gh), eff, D.MINT if eff > 0.7 else (D.AMBER if eff > 0.35 else D.DIM))
+			_vbar(Rect2(rx + 10, gt, 3, gh), r.prog / 100.0, D.ORE[r.t].col if sc else Color("e8d9b5"))
+			var dd: float = d - T.c
+			var hint = "closer" if dd > T.w * 0.45 else ("back off" if dd < -T.w * 0.45 else "")
+			_txt(Vector2(lx + 4, gt + gh + 15), "stress", 11, Color(ink.r, ink.g, ink.b, 0.7), 1)
+			_txt(Vector2(rx + 6, gt + gh + 15), hint if hint != "" else "sweet", 11, D.AMBER if hint != "" else D.MINT, 1)
+		if over:
+			var k = clampf((r.S - (b.y if sc else 85.0)) / (100 - (b.y if sc else 85.0)), 0, 1)
+			draw_rect(Rect2(0, 0, W, H), Color(1, 0.35, 0.27, 0.25 + 0.5 * k * (0.6 + 0.4 * sin(g.t_now * 12))), false, 6 + 14 * k)
+	elif g.locked_w != null and g.sal_info != null and g.tow == null:
+		var w: Dictionary = g.locked_w
+		var d: float = g.sal_info.d
+		var eff: float = g.sal_info.eff
+		var left = w.plates.filter(func(p): return p.hp > 0).size()
+		var tot: int = w.plates.size()
+		var hc: Color = D.RED if g.s_heat > 85 else (D.AMBER if g.s_heat > 60 else D.MINT)
+		draw_rect(Rect2(bx, 12, bw, 12), Color(0.94, 0.9, 0.83, 0.08))
+		draw_rect(Rect2(bx + bw * 0.6, 12, bw * 0.25, 12), Color(1, 0.67, 0.18, 0.3))
+		draw_rect(Rect2(bx + bw * 0.85, 12, bw * 0.15, 12), Color(1, 0.24, 0.18, 0.45))
+		draw_rect(Rect2(bx, 12, bw * clampf(g.s_heat / 100, 0, 1), 12), D.glow(hc, 1.3))
+		_bar(Rect2(bx, 30, bw, 5), 1.0 - float(left) / tot, Color("93a9bf"))
+		_txt(Vector2(bx, 54), "Heat", 12, ink8)
+		if g.s_lock > 0:
+			_txt(Vector2(W / 2, 54), "Scraper cooling %.1fs" % g.s_lock, 12, D.RED, 1)
+		else:
+			var lbl = "Scanning %d%%" % roundi(w.sc * 100) if (not w.scanned and w.sc > 0 and g.P == 0) else "%s · %d/%d plates" % [w.name, left, tot]
+			_txt(Vector2(W / 2, 54), lbl, 12, ink8, 1)
+		_txt(Vector2(W - 12, 54), "Out of range" if d >= 150 else "Eff %d%%" % roundi(eff * 100), 12, ink8, 2)
+		if d < 150:
+			var lx = gx - 50
+			var rx = gx + 42
+			draw_rect(Rect2(lx - 3, gt - 3, 14, gh + 6), Color(0.024, 0.027, 0.039, 0.75))
+			draw_rect(Rect2(rx - 3, gt - 3, 14, gh + 6), Color(0.024, 0.027, 0.039, 0.75))
+			draw_rect(Rect2(lx, gt, 8, gh), Color(0.94, 0.9, 0.83, 0.12))
+			draw_rect(Rect2(lx, gt, 8, gh * 0.15), Color(1, 0.24, 0.18, 0.6))
+			var hf = clampf(g.s_heat / 100, 0, 1)
+			draw_rect(Rect2(lx, gt + gh * (1 - hf), 8, gh * hf), D.glow(hc, 1.4))
+			_vbar(Rect2(rx, gt, 8, gh), eff, D.MINT if eff > 0.7 else (D.AMBER if eff > 0.35 else D.DIM))
+			var dd = d - 45.0
+			var hint = "closer" if dd > 11 else ("back off" if dd < -11 else "")
+			_txt(Vector2(lx + 4, gt + gh + 15), "heat", 11, Color(ink.r, ink.g, ink.b, 0.7), 1)
+			_txt(Vector2(rx + 4, gt + gh + 15), hint if hint != "" else "sweet", 11, D.AMBER if hint != "" else D.MINT, 1)
+	else:
+		var msg = "Hold full. Haul it home or to Emberdeep." if g.cargo_used() >= S.cap() else "Tap a rock to mine it, or a wreck to salvage it."
+		_txt(Vector2(W / 2, 40), msg, 12, Color(ink.r, ink.g, ink.b, 0.7), 1)
+
+	# ---- minimap
+	var mm = Rect2(12, 76, 92, 92)
+	draw_rect(mm, Color(0.1, 0.09, 0.07, 0.8))
+	draw_rect(mm, Color(0.73, 0.54, 0.24, 0.6), false, 1)
+	var sc_m = mm.size.x / 2 / 2400.0
+	var mc = mm.get_center()
+	for w in g.wrecks:
+		draw_rect(Rect2(mc + w.pos * sc_m - Vector2(2.5, 2.5), Vector2(5, 5)), Color("93a9bf"))
+	for r in g.rocks:
+		draw_rect(Rect2(mc + r.pos * sc_m - Vector2(1, 1), Vector2(2, 2)), D.ORE[r.t].col if r.scanned else Color("8a8478"))
+	for c in g.chunks:
+		draw_rect(Rect2(mc + c.pos * sc_m - Vector2(1, 1), Vector2(2, 2)), ink)
+	for st in D.STA:
+		draw_rect(Rect2(mc + st.pos * sc_m - Vector2(3, 3), Vector2(6, 6)), st.col)
+	draw_circle(mc + g.ship.pos * sc_m, 2.5, Color.WHITE)
+
+	# ---- active contracts
+	var i = 0
+	for c in S.d.active:
+		if i >= 3:
+			break
+		var t = "%d/%d %s" % [c.prog, c.n, c.txt]
+		var maxw = W - 80
+		while D.font_body.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x > maxw and t.length() > 8:
+			t = t.substr(0, t.length() - 2)
+		if t != "%d/%d %s" % [c.prog, c.n, c.txt]:
+			t += "…"
+		draw_rect(Rect2(12, 180 + i * 15, 3, 10), D.GUILDS[c.g].col)
+		_txt(Vector2(19, 189 + i * 15), t, 11, ink8)
+		i += 1
+
+	# ---- station arrows
+	var used := []
+	for st in D.STA:
+		var sp: Vector2 = st.pos - cpos + Vector2(W, H) / 2
+		if sp.x < 0 or sp.x > W or sp.y < 0 or sp.y > H:
+			var a = (sp - Vector2(W, H) / 2).angle()
+			var e = Vector2(clampf(W / 2 + cos(a) * W, 60, W - 100), clampf(H / 2 + sin(a) * H, 150, H - 140))
+			for u in used:
+				if u.distance_to(e) < 44:
+					e.y += 48
+			used.append(e)
+			var tri = PackedVector2Array([e + Vector2(14, 0).rotated(a), e + Vector2(-8, -9).rotated(a), e + Vector2(-8, 9).rotated(a)])
+			draw_colored_polygon(tri, D.glow(st.col, 1.3))
+			_txt(e + Vector2(0, 26), "%s %d m" % ["Hold" if st.id == "hold" else "Smelter", roundi(st.pos.distance_to(g.ship.pos) / 10) * 10], 12, st.col, 1)
+
+	# ---- power bar
+	var pr: Rect2 = g.pwr_rect()
+	draw_rect(pr, Color(0.1, 0.09, 0.07, 0.85))
+	var pf: float = g.P
+	draw_rect(Rect2(pr.position.x, pr.end.y - pr.size.y * pf, pr.size.x, pr.size.y * pf), D.glow(D.AMBER, 1.3 if g.pwr_id >= 0 else 1.0, 0.85))
+	draw_rect(pr, D.BRASS, false, 1.5)
+	for k in range(1, 4):
+		draw_rect(Rect2(pr.position.x, pr.position.y + pr.size.y * k / 4.0, 8, 1), Color(ink.r, ink.g, ink.b, 0.25))
+	draw_rect(Rect2(pr.position.x - 5, pr.end.y - pr.size.y * pf - 1.5, pr.size.x + 10, 3), ink)
+	_txt(Vector2(pr.get_center().x, pr.position.y - 10), "PWR", 12, ink, 1)
+	_txt(Vector2(pr.get_center().x, pr.end.y + 20), "%d%%" % roundi(pf * 100), 12, ink, 1)
+
+	# ---- hull and hold
+	var hy = H - 58
+	var mh = S.max_hull()
+	_txt(Vector2(12, hy), "Hull %d/%d" % [maxi(0, roundi(g.hull)), mh], 12, ink8)
+	_bar(Rect2(12, hy + 6, 130, 6), g.hull / mh, D.RED if g.hull / mh < 0.35 else D.MINT, Color(0.94, 0.9, 0.83, 0.1))
+	var cu: int = g.cargo_used()
+	var cp = S.cap()
+	_txt(Vector2(12, hy + 30), "Hold %d/%d" % [cu, cp], 12, ink8)
+	draw_rect(Rect2(12, hy + 36, 130, 6), Color(0.94, 0.9, 0.83, 0.1))
+	var cx = 12.0
+	for k in D.ALL:
+		var wdt = 130.0 * g.cargo[k] / cp
+		draw_rect(Rect2(cx, hy + 36, wdt, 6), D.MAT[k].col)
+		cx += wdt
+
+	# ---- docking prompt
+	var di = g.dock_info
+	if di != null and di.d < 220 and (di.d < 60 or (di.sp > 5 and (g.ship.pos - di.s.pos).dot(g.ship.vel) < 0)):
+		var m = "Clamping…" if di.ok else ("Approach port %s between the guide rails" % "ABC"[di.i] if di.d > 60 else ("Too fast: %d, ease below 35" % roundi(di.sp) if di.sp >= 35 else ("Point your nose into the port" if di.al >= 0.6 else "Ease into the clamps")))
+		var tw = D.font_body.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28
+		draw_rect(Rect2(W / 2 - tw / 2, H - 110, tw, 34), Color(0.1, 0.09, 0.07, 0.9))
+		_txt(Vector2(W / 2, H - 88), m, 14, D.MINT if di.ok else D.AMBER, 1)
+	if g.tow != null:
+		_txt(Vector2(W / 2, H - 90), "Under tow. Tap to skip." if g.tow.ph == 1 else "Tug inbound. Tap to skip.", 14, D.AMBER, 1)
+
+	# ---- joystick
+	if g.stick != null:
+		draw_arc(g.stick.o, 55, 0, TAU, 48, Color(ink.r, ink.g, ink.b, 0.18), 1.5)
+		draw_circle(g.stick.o + g.stick.v, 18, Color(1, 0.67, 0.18, 0.3))
+
+	# ---- core messages
+	if g.toast_t > 0:
+		var a = minf(1.0, g.toast_t)
+		var tw = minf(W - 130, D.font_body.get_string_size("Core › " + g.toast, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 24)
+		var lines = _wrap("Core › " + g.toast, tw - 24, 14)
+		var th = lines.size() * 19 + 14
+		var tx = (W - tw) / 2 - 20
+		var ty = 184.0 + mini(3, S.d.active.size()) * 15
+		draw_rect(Rect2(tx, ty, tw, th), Color(0.1, 0.09, 0.07, 0.92 * a))
+		draw_rect(Rect2(tx, ty, 3, th), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, a))
+		for li in lines.size():
+			_txt(Vector2(tx + 14, ty + 24 + li * 19), lines[li], 14, Color(ink.r, ink.g, ink.b, a))
