@@ -136,14 +136,20 @@ func tick(_dt: float) -> void:
 		scrape_drips.position = g.sal_info.pw
 	# engine
 	var sp: float = ship.vel.length()
-	var back: Vector2 = ship.pos - Vector2.from_angle(ship.a) * 20
+	var back: Vector2 = ship.pos - Vector2.from_angle(ship.a) * 22
 	engine.emitting = flying and sp > 20
-	engine.position = back
-	engine.direction = -Vector2.from_angle(ship.a)
+	engine.position = ship.pos
+	engine.rotation = ship.a
+	engine.direction = Vector2.LEFT
+	var pts = PackedVector2Array()
+	for n in preload("res://scripts/ship_art.gd").nozzles(S.up("thrust")):
+		pts.append((n + Vector2(-7, 0)) * g.SHIP_SCALE)
+	engine.emission_shape = CPUParticles2D.EMISSION_SHAPE_POINTS
+	engine.emission_points = pts
 	engine.color = D.glow(D.TRL[S.d.cos.trl].col, 2.2)
 	embers.emitting = engine.emitting and S.d.cos.trl == "fw"
 	embers.position = back
-	embers.direction = engine.direction
+	embers.direction = -Vector2.from_angle(ship.a)
 	# ambient dust follows the camera
 	dust.position = g.cam.get_screen_center_position()
 	# smelter stacks

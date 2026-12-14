@@ -87,23 +87,21 @@ func _draw() -> void:
 	# beams
 	if g.laser_on:
 		var k: float = g.laser_eff * g.P
-		line_halo(g.ship.pos, g.laser_hit, g.laser_col, 12 + 10 * k, 0.28)
+		line_halo(g.muzzle(false), g.laser_hit, g.laser_col, 12 + 10 * k, 0.28)
 		halo(g.laser_hit, 30 + 20 * k, g.laser_col, 0.85)
 		halo(g.laser_hit, 14, D.WHITE_HOT, 0.9)
 		if g.target != null:
 			halo(g.target.pos + (g.laser_hit - g.target.pos) * 0.6, g.target.r, D.AMBER, 0.25 * g.P)
 	if g.sal_on and g.sal_info != null:
 		var hc: Color = D.RED if g.s_heat > 85 else (D.AMBER if g.s_heat > 60 else D.MINT)
-		line_halo(g.ship.pos, g.sal_info.pw, hc, 12, 0.28)
+		line_halo(g.muzzle(true), g.sal_info.pw, hc, 12, 0.28)
 		halo(g.sal_info.pw, 28, Color("ff7a1e"), 0.9)
 		halo(g.sal_info.pw, 12, D.WHITE_HOT, 0.8)
-	# ship, engine, tug
+	# ship modules that emit light
 	if not g.docked or g.tow != null:
-		var sp: float = g.ship.vel.length()
-		var fwd = Vector2.from_angle(g.ship.a)
-		halo(g.ship.pos + fwd * 1, 10, D.AMBER, 0.55)
-		if sp > 20 and g.tow == null:
-			halo(g.ship.pos - fwd * 26, 16 + sp * 0.06, D.TRL[S.d.cos.trl].col, minf(0.8, sp / 140.0))
+		var st: Dictionary = g.ship_state()
+		for e in preload("res://scripts/ship_art.gd").emitters(S.d.up, st):
+			halo(g.ship.pos + (e[0] as Vector2).rotated(g.ship.a) * g.SHIP_SCALE, e[1] * g.SHIP_SCALE * 1.6, e[2], e[3])
 	if g.tow != null:
 		halo(g.tow.pos, 14, D.RED if int(t * 4) % 2 == 0 else D.AMBER, 0.7)
 	# shock rings get a soft bloom too

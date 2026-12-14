@@ -6,6 +6,7 @@ var g  # main.gd
 var stars = []
 var nebulae = []
 var soft: Texture2D
+const SHIP = preload("res://scripts/ship_art.gd")
 
 func _ready() -> void:
 	soft = preload("res://scripts/glow_draw.gd").make_dot(256)
@@ -36,10 +37,10 @@ func _draw() -> void:
 	if S.up("vac") > 0 and not g.docked:
 		_dashed_circle(g.ship.pos, D.VAC[S.up("vac")], Color(0.64, 0.42, 1.0, 0.22), 1.0, 40)
 	if g.laser_on:
-		_beam(g.ship.pos, g.laser_hit, g.laser_col, g.laser_eff * g.P)
+		_beam(g.muzzle(false), g.laser_hit, g.laser_col, g.laser_eff * g.P)
 	if g.sal_on and g.sal_info != null:
 		var hc: Color = D.RED if g.s_heat > 85 else (D.AMBER if g.s_heat > 60 else D.MINT)
-		_beam(g.ship.pos, g.sal_info.pw, hc, g.sal_info.eff * g.P)
+		_beam(g.muzzle(true), g.sal_info.pw, hc, g.sal_info.eff * g.P)
 		draw_arc(g.sal_info.pw, D.CELL * 0.75, 0, TAU, 24, D.glow(Color("ffd28a"), 1.4, 0.5), 1.0)
 	for rg in g.rings:
 		draw_arc(rg.pos, rg.r, 0, TAU, 48, Color(rg.col.r, rg.col.g, rg.col.b, rg.col.a * rg.l), 2.0 + 4.0 * rg.l)
@@ -227,23 +228,8 @@ func _beam(a: Vector2, b: Vector2, col: Color, k: float) -> void:
 	draw_circle(b, 4 + 3 * k, D.glow(D.WHITE_HOT, 3.0))
 
 func _ship() -> void:
-	var liv: Color = D.LIV[S.d.cos.liv].col
-	draw_set_transform(g.ship.pos, g.ship.a, Vector2(0.72, 0.72))
-	var sp: float = g.ship.vel.length()
-	if sp > 20 and g.tow == null:
-		var tc: Color = D.TRL[S.d.cos.trl].col
-		var ln = 18.0 + sp * 0.12 + randf() * 6
-		draw_colored_polygon(PackedVector2Array([Vector2(-26, -6), Vector2(-26 - ln, 0), Vector2(-26, 6)]), D.glow(tc, 2.2, minf(0.9, sp / 150.0)))
-	draw_rect(Rect2(-24, -27, 32, 12), Color("2a2116"))
-	draw_rect(Rect2(-24, -27, 32, 12), Color("8a6a35"), false, 1.5)
-	draw_rect(Rect2(-24, 15, 32, 12), Color("2a2116"))
-	draw_rect(Rect2(-24, 15, 32, 12), Color("8a6a35"), false, 1.5)
-	var hullp = PackedVector2Array([Vector2(28, -12), Vector2(28, 12), Vector2(-26, 16), Vector2(-26, -16)])
-	draw_colored_polygon(hullp, D.OLD_BRASS)
-	draw_polyline(_close(hullp), liv, 2.0)
-	draw_colored_polygon(PackedVector2Array([Vector2(28, -12), Vector2(28, 12), Vector2(12, 9), Vector2(12, -9)]), liv)
-	draw_line(Vector2(-12, -16), Vector2(-12, 16), Color("1a140d"), 2.0)
-	draw_rect(Rect2(-6, -5, 9, 10), D.glow(D.AMBER, 2.0))
+	draw_set_transform(g.ship.pos, g.ship.a, Vector2(g.SHIP_SCALE, g.SHIP_SCALE))
+	SHIP.draw(self, S.d.up, D.LIV[S.d.cos.liv].col, g.ship_state())
 	draw_set_transform(Vector2.ZERO, 0)
 
 func _tug() -> void:

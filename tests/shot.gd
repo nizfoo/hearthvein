@@ -25,6 +25,7 @@ func _process(dt: float) -> void:
 		0:
 			if t > 0.5:
 				snap("station")
+				for k in S.d.up: S.d.up[k] = 2
 				m.launch()
 				for r in m.rocks:
 					if r.t != "fe":

@@ -126,6 +126,46 @@ func _build_scene() -> void:
 	ul.add_child(ui)
 
 # ------------------------------------------------------------------ helpers
+const SHIP_SCALE := 0.7
+const SHIP_ART = preload("res://scripts/ship_art.gd")
+
+## Where the beam leaves the ship: the laser emitter tip, or the scraper disc.
+func muzzle(scrape: bool) -> Vector2:
+	var local = Vector2(24, 15) if scrape else Vector2(SHIP_ART.laser_tip(S.up("laser")), 0)
+	return ship.pos + local.rotated(ship.a) * SHIP_SCALE
+
+## Everything the ship art needs to animate its modules.
+func ship_state() -> Dictionary:
+	var st = {"t": t_now, "speed": clampf(ship.vel.length() / 140.0, 0, 1.2) if tow == null else 0.0,
+		"trail": D.TRL[S.d.cos.trl].col, "firing": laser_on or sal_on, "scraping": sal_on, "heat": 0.0, "heat_col": D.MINT}
+	if laser_on and target != null:
+		st.heat = clampf(target.S / 100.0, 0, 1)
+		st.heat_col = laser_col
+	elif sal_on:
+		st.heat = clampf(s_heat / 100.0, 0, 1)
+		st.heat_col = D.RED if s_heat > 85 else (D.AMBER if s_heat > 60 else D.MINT)
+	st["scanning"] = (target != null and not target.scanned and target.sc > 0 and P == 0.0) or (locked_w != null and not locked_w.scanned and locked_w.sc > 0 and P == 0.0)
+	var vac = false
+	if S.up("vac") > 0:
+		var reach: float = D.VAC[S.up("vac")]
+		for c in chunks:
+			if c.pos.distance_to(ship.pos) < reach:
+				vac = true
+				break
+	st["vac"] = vac
+	st["cargo"] = float(cargo_used()) / S.cap()
+	var best = "fe"
+	for k in D.ALL:
+		if cargo[k] > cargo[best]:
+			best = k
+	st["cargo_col"] = D.MAT[best].col
+	var specs = []
+	for x in D.SPECS:
+		if S.spec(x.id):
+			specs.append(D.GUILDS[x.g].col)
+	st["specs"] = specs
+	return st
+
 ## Brief slow-motion on big impacts so they land.
 func hitstop(t: float, scale := 0.12) -> void:
 	Engine.time_scale = scale

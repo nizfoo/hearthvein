@@ -327,7 +327,14 @@ func _market() -> void:
 	_section("Smelter jobs")
 	_jobs(false)
 
+var preview_flash = false
+
 func _ship_tab() -> void:
+	var pv = preload("res://scripts/ship_preview.gd").new()
+	box.add_child(pv)
+	if preview_flash:
+		pv.flash = 0.6
+		preview_flash = false
 	var mh = S.max_hull()
 	_section("Hull %d / %d" % [roundi(g.hull), mh])
 	_bar(box, g.hull / mh, D.RED if g.hull / mh < 0.4 else D.MINT)
@@ -564,6 +571,7 @@ func _buy(id: String) -> void:
 		if id == "hull":
 			g.hull += 25
 			S.d.hull = g.hull
+		preview_flash = true
 		_done("%s upgraded to level %d." % [u.n, l + 1])
 
 func _accept(gk: String) -> void:
@@ -583,6 +591,7 @@ func _abandon(cid: String) -> void:
 
 func _cos(key: String, id: String) -> void:
 	S.d.cos[key] = id
+	preview_flash = true
 	_done("%s set: %s." % ["Livery" if key == "liv" else "Engine trail", (D.LIV if key == "liv" else D.TRL)[id].n])
 
 func _spec(id: String) -> void:
@@ -597,6 +606,7 @@ func _spec(id: String) -> void:
 			else:
 				S.d.stores[k] -= x.c[k]
 		S.d.spec[id] = true
+		preview_flash = true
 		_done("%s installed." % x.n)
 
 func _smelt(mid: String) -> void:
