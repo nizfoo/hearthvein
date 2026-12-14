@@ -354,11 +354,100 @@ func _process(delta: float) -> void:
 	cam.position = ship.pos + Vector2(0, -30)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 12.0
 	fx.tick(dt)
+	_sound(dt)
 	drawer.queue_redraw()
 	glow.queue_redraw()
 	hud.queue_redraw()
 	if ui.visible:
 		ui.tick()
+
+var _scan_tick = 0.0
+
+# ------------------------------------------------------------------ first-run tutorial
+const TUT := [
+	"Drag anywhere on the screen to fly. Head for the marked rock.",
+	"Tap the rock to lock your laser onto it.",
+	"Leave power at zero for a moment. Your scanner reads what is inside the rock.",
+	"Slide the power bar on the right edge up. Keep the stress marker inside the green band.",
+	"Hold position inside the teal ring for the best efficiency. If stress climbs out of the band, ease off.",
+	"The rock broke. Fly over the glowing ore to scoop it into your hold.",
+	"Now take it home. Follow the amber arrow to Hearthvein Hold and ease nose-first into a docking port, slowly.",
+]
+var tut = -1
+var tut_rock = null
+var tut_skip_rect = Rect2()
+
+func start_tutorial() -> void:
+	tut = 0
+	var p = Vector2.from_angle(port_ang(0) + 0.55) * 520
+	rocks = rocks.filter(func(r): return r.home.distance_to(p) > 170)
+	var shape = []
+	var shade = []
+	for i in 11:
+		shape.append(randf_range(0.82, 1.1))
+		shade.append(randf_range(0.8, 1.25))
+	var spots = []
+	for i in 9:
+		spots.append({"k": "fe", "a": randf() * TAU, "d": randf_range(0.15, 0.7), "s": randf_range(2.0, 4.0)})
+	tut_rock = {"t": "fe", "home": p, "pos": p, "vel": Vector2.ZERO, "r": 38.0, "ang": 0.0, "spin": 0.15, "prog": 0.0, "S": 0.0,
+		"qs": 0.0, "fr": 0, "comp": {"fe": 0.85, "co": 0.0, "vg": 0.0, "sl": 0.15}, "units": {"fe": 10, "co": 0, "vg": 0},
+		"yield": 10, "scanned": false, "sc": 0.0, "spots": spots, "shape": shape, "shade": shade}
+	rocks.append(tut_rock)
+	toast_t = 0
+
+func _tut_next() -> void:
+	tut += 1
+	A.play("scan_done", -6.0, 1.3)
+	buzz(15)
+
+func _tutorial(_dt: float) -> void:
+	if tut < 0:
+		return
+	if tut <= 4 and not rocks.has(tut_rock):
+		tut = 5
+		return
+	match tut:
+		0:
+			if ship.pos.distance_to(tut_rock.pos) < 280: _tut_next()
+		1:
+			if locked == tut_rock: _tut_next()
+		2:
+			if tut_rock.scanned: _tut_next()
+		3:
+			if tut_rock.prog > 15: _tut_next()
+		5:
+			if chunks.is_empty() or cargo_used() >= 8: _tut_next()
+
+func skip_tutorial() -> void:
+	tut = -1
+	S.d["tut_done"] = true
+	S.persist()
+	core("Tutorial skipped. You can replay it from the Hold.")
+
+
+## Continuous sound follows the game state every frame.
+func _sound(dt: float) -> void:
+	var flying = not docked or tow != null
+	A.loop("ambient_loop", 0.32)
+	var spf = clampf(ship.vel.length() / 140.0, 0, 1.2) if flying else 0.0
+	A.loop("engine_loop", 0.45 * spf, 0.75 + 0.4 * spf)
+	var stress = 0.0
+	var overload = false
+	if laser_on and target != null:
+		stress = clampf(target.S / 100.0, 0, 1)
+		var b = band(D.RT[target.t])
+		overload = target.S > (b.y if target.scanned else 85.0) or target.get("warn", 0.0) > 0.0
+	A.loop("laser_loop", 0.35 * (0.45 + 0.55 * P) if laser_on else 0.0, 0.75 + 0.35 * P + 0.35 * stress)
+	A.loop("scrape_loop", 0.4 * (0.5 + 0.5 * P) if sal_on else 0.0, 0.85 + 0.3 * P)
+	if sal_on and s_heat > 85:
+		overload = true
+	A.loop("warn_loop", 0.3 if overload and flying else 0.0)
+	var scanning: bool = flying and ((target != null and not target.scanned and target.sc > 0 and P == 0.0) or (locked_w != null and not locked_w.scanned and locked_w.sc > 0 and P == 0.0))
+	if scanning:
+		_scan_tick -= dt
+		if _scan_tick <= 0:
+			_scan_tick = 0.22
+			A.play("scan_tick", -8.0, 1.0 + randf() * 0.1)
 
 func update(dt: float) -> void:
 	if tow != null:
@@ -408,6 +497,7 @@ func update(dt: float) -> void:
 					flash = 0.4
 					fx.burst(ship.pos - nrm * 8, D.INK, 10, 60, 0.6, 2.0)
 					buzz(30)
+					A.play("collision")
 					core("Collision. Hull −%d.%s" % [dmg, " A full hold makes her sluggish." if hold_frac > 0.6 else ""])
 
 	# target, scanning
@@ -421,6 +511,7 @@ func update(dt: float) -> void:
 			target.scanned = true
 			fx.scan_pulse(target.pos, target.r)
 			buzz(12)
+			A.play("scan_done")
 			ev("scan")
 			var cls = " Voidglass-class: an overcharge will detonate it." if target.t == "vg" else (" Corundite-class: expect stress spikes." if target.t == "co" else " Ferrite-class: forgiving.")
 			core("Scan complete: %s. %d units.%s" % [comp_txt(target), target["yield"], cls])
@@ -449,6 +540,7 @@ func update(dt: float) -> void:
 		ship.a = ship.vel.angle()
 
 	_chunks(dt)
+	_tutorial(dt)
 	if _stations(dt):
 		return
 	for j in S.d.jobs:
@@ -483,6 +575,7 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 				r.scd = 1.8
 				flash = 0.4
 				buzz(25)
+				A.play("spike")
 		elif r.scd <= 0.0 and randf() < T.spike * dt:
 			r["warn"] = 0.6
 			buzz(10)
@@ -505,6 +598,7 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 		fx.detonate(r.pos)
 		hitstop(0.18, 0.05)
 		buzz(250)
+		A.play("detonation")
 		flash = 1.0
 		shake = 1.2
 		boom = 1.6
@@ -527,6 +621,7 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 		fx.fracture(r.pos, r.r)
 		hitstop(0.07)
 		buzz(80)
+		A.play("fracture")
 		flash = 0.8
 		shake = 0.6
 		boom = 1.0
@@ -550,9 +645,13 @@ func _break_rock(r: Dictionary) -> void:
 	if q > 0.8:
 		hitstop(0.06, 0.3)
 		buzz(20)
+		A.play("clean_break")
+	elif q >= 0.5:
+		A.play("clean_break", -4.0, 0.8)
 	if q < 0.5:
 		shake = 0.5
 		buzz(60)
+		A.play("rough_break")
 	rocks.erase(r)
 	target = null
 	locked = null
@@ -597,6 +696,7 @@ func _salvage(dt: float, full: bool) -> void:
 						flash = 0.4
 						core("Hit the wreck. Hull −%d." % dmg)
 						buzz(30)
+						A.play("collision")
 	if locked_w != null:
 		var w: Dictionary = locked_w
 		var p = near_plate(w)
@@ -639,6 +739,7 @@ func _salvage(dt: float, full: bool) -> void:
 					fx.fuel_blast(pw)
 					hitstop(0.12)
 					buzz(150)
+					A.play("fuel_blast")
 					flash = 1.0
 					shake = 1.0
 					boom = 1.3
@@ -652,6 +753,7 @@ func _salvage(dt: float, full: bool) -> void:
 					cause = "Your scraper overheated one time too many."
 					fx.burst(pw, D.glow(D.RED, 2.0), 30, 120, 0.7, 3.0)
 					buzz(60)
+					A.play("overheat")
 					flash = 0.6
 					core("Scraper overheated! The plate burned through and the head is locked while it cools.")
 				if p.hp <= 0 and p.comp and not p.got:
@@ -689,6 +791,7 @@ func _chunks(dt: float) -> void:
 				floats.append({"pos": c.pos + Vector2(0, -10), "t": "+%d %s" % [gcount, D.MAT[c.t].n], "l": 1.0})
 				fx.pickup(c.pos, D.MAT[c.t].col)
 				buzz(8)
+				A.play("pickup", -6.0, {"fe": 0.8, "co": 1.0, "vg": 1.26, "sc": 0.7, "cp": 1.12}.get(c.t, 1.0) * randf_range(0.97, 1.03))
 				if c.t == "cp":
 					ev("comp")
 				if c.n <= 0:
@@ -714,6 +817,7 @@ func _stations(dt: float) -> bool:
 					flash = 0.4
 					core("Scraped the station hull for %d. Use a docking port." % dmg)
 					buzz(30)
+					A.play("collision")
 		if sd < 420:
 			for i in 3:
 				var d: float = port_pos(st, i).distance_to(ship.pos)
@@ -744,6 +848,13 @@ func _stations(dt: float) -> bool:
 # ------------------------------------------------------------------ docking, launch, tow
 func dock(st: Dictionary) -> void:
 	buzz(40)
+	var tut_msg = ""
+	if tut >= 0:
+		tut = -1
+		S.d["tut_done"] = true
+		A.play("contract")
+		tut_msg = "Tutorial complete. Sell ore in the Market tab or keep it: upgrades in the Ship tab need material as well as coin. Emberdeep Smelter turns ore into ingots worth far more, and the guilds post contracts here. "
+	A.play("clunk")
 	docked = true
 	stick = null
 	pwr_id = -1
@@ -755,7 +866,7 @@ func dock(st: Dictionary) -> void:
 		var cm = ev("dockSmelt")
 		S.persist()
 		var rw = raw_in()
-		run_log = ("Docked at Emberdeep. %d raw units in your hold, ready for the furnaces." % rw if rw > 0 else "Docked at Emberdeep. Your hold has no raw material to smelt.") + (" " + cm if cm != "" else "")
+		run_log = tut_msg + ("Docked at Emberdeep. %d raw units in your hold, ready for the furnaces." % rw if rw > 0 else "Docked at Emberdeep. Your hold has no raw material to smelt.") + (" " + cm if cm != "" else "")
 		ui.open_station()
 		return
 	at_smelter = false
@@ -772,7 +883,7 @@ func dock(st: Dictionary) -> void:
 	for k in D.ALL:
 		if got[k] > 0:
 			parts.append("%d %s" % [got[k], D.MAT[k].n])
-	run_log = ("Unloaded %s into guild stores." % ", ".join(parts) if parts.size() > 0 else "Docked with an empty hold.") + (" " + cm if cm != "" else "")
+	run_log = tut_msg + ("Unloaded %s into guild stores." % ", ".join(parts) if parts.size() > 0 else "Docked with an empty hold.") + (" " + cm if cm != "" else "")
 	ui.open_station()
 
 func undock() -> void:
@@ -787,6 +898,7 @@ func undock() -> void:
 	core("Undocked from Emberdeep. The sector is as you left it.")
 
 func launch() -> void:
+	A.play("clunk", -3.0, 0.8)
 	ui.close_station()
 	docked = false
 	at_smelter = false
@@ -810,6 +922,8 @@ func launch() -> void:
 	fx.reset()
 	var lines = ["Fresh sector charted. Richer rock lies farther out.", "The Ancestors favour the patient miner.", "Mind the stress band, prospector.", "Sector mapped. Voidglass reads strongest at the fringe."]
 	core("Systems online. Tap a rock to mine it or a wreck to salvage it, slide power to cut. Dock nose-first into a port." if S.d.runs == 1 else lines[S.d.runs % 4])
+	if not S.d.get("tut_done", false):
+		start_tutorial()
 
 func towed() -> void:
 	at_smelter = false
@@ -837,6 +951,7 @@ func start_tow() -> void:
 	pwr_id = -1
 	laser_on = false
 	fx.burst(ship.pos, D.glow(D.AMBER, 2.0), 40, 120, 0.9, 3.0)
+	A.play("spike", 0.0, 0.6)
 	var pp = port_pos(D.STA[0], 0)
 	var d: float = ship.pos.distance_to(pp)
 	tow = {"ph": 0, "pos": pp * 1.35, "a": 0.0, "s1": maxf(280.0, d / 2.5), "s2": maxf(170.0, d / 4.0)}
@@ -954,6 +1069,7 @@ func complete_c(c: Dictionary) -> String:
 	var t1 = tier_of(c.g)
 	var m = "Contract complete for the %s: +%d cr, +%d standing." % [gd.n, c.cr, c.rep]
 	fx.contract_done(gd.col)
+	A.play("contract")
 	if t1 > t0:
 		var un = []
 		for src in [D.LIV, D.TRL]:
@@ -1037,6 +1153,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			stick.v = v
 
 func _press(idx: int, pos: Vector2) -> void:
+	if tut >= 0 and tut_skip_rect.has_point(pos):
+		skip_tutorial()
+		return
 	if tow != null:
 		finish_tow()
 		return

@@ -170,7 +170,7 @@ func _draw() -> void:
 		i += 1
 
 	# ---- station arrows
-	var used := []
+	var used = []
 	for st in D.STA:
 		var sp: Vector2 = st.pos - cpos + Vector2(W, H) / 2
 		if sp.x < 0 or sp.x > W or sp.y < 0 or sp.y > H:
@@ -225,6 +225,33 @@ func _draw() -> void:
 	if g.stick != null:
 		draw_arc(g.stick.o, 55, 0, TAU, 48, Color(ink.r, ink.g, ink.b, 0.18), 1.5)
 		draw_circle(g.stick.o + g.stick.v, 18, Color(1, 0.67, 0.18, 0.3))
+
+	# ---- tutorial
+	if g.tut >= 0 and g.tow == null:
+		var pulse = 0.5 + 0.5 * sin(g.t_now * 5)
+		if g.tut <= 1 and g.tut_rock != null and g.rocks.has(g.tut_rock):
+			var sp = g.tut_rock.pos - cpos + Vector2(W, H) / 2
+			if sp.x > 0 and sp.x < W and sp.y > 66 and sp.y < H:
+				draw_arc(sp, g.tut_rock.r + 26 + 6 * pulse, 0, TAU, 48, D.glow(D.MINT, 1.6, 0.5 + 0.5 * pulse), 3.0)
+			else:
+				var a = (sp - Vector2(W, H) / 2).angle()
+				var e = Vector2(clampf(W / 2 + cos(a) * W, 60, W - 100), clampf(H / 2 + sin(a) * H, 150, H - 220))
+				draw_colored_polygon(PackedVector2Array([e + Vector2(16, 0).rotated(a), e + Vector2(-9, -10).rotated(a), e + Vector2(-9, 10).rotated(a)]), D.glow(D.MINT, 1.6))
+		if g.tut == 3:
+			draw_rect(g.pwr_rect().grow(4 + 3 * pulse), D.glow(D.MINT, 1.6, 0.5 + 0.5 * pulse), false, 3.0)
+		var cw = W - 82
+		var lines = _wrap(g.TUT[g.tut], cw - 28, 14)
+		var ch = 34 + lines.size() * 19 + 8
+		var cy = H - 124 - ch
+		var card = Rect2(12, cy, cw, ch)
+		draw_rect(card, Color(0.06, 0.07, 0.07, 0.94))
+		draw_rect(Rect2(12, cy, 3, ch), D.MINT)
+		draw_rect(card, Color(0.3, 1, 0.71, 0.35), false, 1.0)
+		_txt(Vector2(26, cy + 20), "Tutorial · step %d of %d" % [g.tut + 1, g.TUT.size()], 12, D.MINT)
+		_txt(Vector2(12 + cw - 14, cy + 20), "Skip", 13, D.AMBER, 2)
+		g.tut_skip_rect = Rect2(12 + cw - 70, cy, 70, 32)
+		for li in lines.size():
+			_txt(Vector2(26, cy + 42 + li * 19), lines[li], 14, ink)
 
 	# ---- core messages
 	if g.toast_t > 0:

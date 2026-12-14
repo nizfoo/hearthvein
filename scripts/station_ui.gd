@@ -130,6 +130,7 @@ func _btn(parent: Node, text: String, cb: Callable, enabled := true, ghost := fa
 	b.button_down.connect(func(): _down_scroll = scroll.scroll_vertical)
 	b.pressed.connect(func():
 		if absi(scroll.scroll_vertical - _down_scroll) < 6:
+			A.play("click", -4.0)
 			cb.call())
 	parent.add_child(b)
 	return b
@@ -267,6 +268,10 @@ func _header(title: String, sub: String, col: Color) -> void:
 	var cr = _lbl(h, "%d cr" % S.d.credits, 28, D.INK, true)
 	cr.size_flags_horizontal = Control.SIZE_SHRINK_END
 	cr.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var tools = _row(box, 6)
+	_btn(tools, "Sound: on" if A.enabled else "Sound: off", func(): A.set_enabled(not A.enabled); render(), true, true, true)
+	if not g.at_smelter:
+		_btn(tools, "Replay tutorial", _replay_tut, S.d.get("tut_done", false), true, true)
 	var line = ColorRect.new()
 	line.color = D.BRASS
 	line.custom_minimum_size = Vector2(0, 2)
@@ -293,6 +298,10 @@ func _render_hold() -> void:
 		"ship": _ship_tab()
 		"guilds": _guilds()
 	_lbl(box, "Contracts completed: %d. Runs flown: %d. Material gathered: %d units. Progress saves on this device." % [S.d.done, S.d.runs, S.d.mined], 13, D.DIM)
+
+func _replay_tut() -> void:
+	S.d["tut_done"] = false
+	_done("The tutorial will run on your next launch.")
 
 func _set_tab(id: String) -> void:
 	tab = id
