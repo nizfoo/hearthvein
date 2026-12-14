@@ -4,6 +4,8 @@ extends Node2D
 var g  # main.gd
 
 var _shrink: Curve
+var _dot: Texture2D
+var _add: CanvasItemMaterial
 var laser_sparks: CPUParticles2D
 var scrape_drips: CPUParticles2D
 var engine: CPUParticles2D
@@ -12,6 +14,9 @@ var dust: CPUParticles2D
 var smoke = []
 
 func _ready() -> void:
+	_dot = preload("res://scripts/glow_draw.gd").make_dot(16)
+	_add = CanvasItemMaterial.new()
+	_add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	_shrink = Curve.new()
 	_shrink.add_point(Vector2(0, 1))
 	_shrink.add_point(Vector2(1, 0))
@@ -22,8 +27,8 @@ func _ready() -> void:
 	laser_sparks.initial_velocity_max = 240
 	laser_sparks.damping_min = 120
 	laser_sparks.damping_max = 260
-	laser_sparks.scale_amount_min = 1.0
-	laser_sparks.scale_amount_max = 2.6
+	laser_sparks.scale_amount_min = 0.35
+	laser_sparks.scale_amount_max = 0.85
 
 	scrape_drips = _emitter(50, 1.3)
 	scrape_drips.spread = 180
@@ -31,8 +36,8 @@ func _ready() -> void:
 	scrape_drips.initial_velocity_max = 90
 	scrape_drips.damping_min = 30
 	scrape_drips.damping_max = 70
-	scrape_drips.scale_amount_min = 1.5
-	scrape_drips.scale_amount_max = 3.2
+	scrape_drips.scale_amount_min = 0.4
+	scrape_drips.scale_amount_max = 0.95
 	scrape_drips.color = Color.WHITE
 	scrape_drips.color_ramp = _ramp([D.glow(Color("ffe2a0"), 3.0), D.glow(Color("ff6a1e"), 2.0), Color(0.35, 0.35, 0.37, 0.8), Color(0.3, 0.3, 0.32, 0.0)])
 
@@ -40,8 +45,8 @@ func _ready() -> void:
 	engine.spread = 10
 	engine.initial_velocity_min = 60
 	engine.initial_velocity_max = 130
-	engine.scale_amount_min = 1.5
-	engine.scale_amount_max = 3.0
+	engine.scale_amount_min = 0.5
+	engine.scale_amount_max = 1.1
 
 	embers = _emitter(30, 1.1)
 	embers.spread = 35
@@ -49,11 +54,11 @@ func _ready() -> void:
 	embers.initial_velocity_max = 110
 	embers.damping_min = 20
 	embers.damping_max = 50
-	embers.scale_amount_min = 1.0
-	embers.scale_amount_max = 2.2
+	embers.scale_amount_min = 0.3
+	embers.scale_amount_max = 0.7
 	embers.color = D.glow(Color("ff7a3c"), 2.6)
 
-	dust = _emitter(45, 9.0)
+	dust = _emitter(45, 9.0, false)
 	dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	dust.emission_rect_extents = Vector2(260, 480)
 	dust.spread = 180
@@ -67,7 +72,7 @@ func _ready() -> void:
 	dust.emitting = true
 
 	for i in 3:
-		var s = _emitter(18, 3.5)
+		var s = _emitter(18, 3.5, false)
 		s.spread = 180
 		s.initial_velocity_min = 8
 		s.initial_velocity_max = 22
@@ -80,8 +85,11 @@ func _ready() -> void:
 		s.emitting = true
 		smoke.append(s)
 
-func _emitter(amount: int, life: float) -> CPUParticles2D:
+func _emitter(amount: int, life: float, lit := true) -> CPUParticles2D:
 	var p = CPUParticles2D.new()
+	if lit:
+		p.texture = _dot
+		p.material = _add
 	p.amount = amount
 	p.lifetime = life
 	p.local_coords = false
@@ -145,8 +153,12 @@ func tick(_dt: float) -> void:
 		smoke[i].position = st.pos + Vector2.from_angle(a) * 38
 
 # ---------------------------------------------------------------- one-shot effects
-func burst(pos: Vector2, col: Color, amount: int, speed: float, life: float, size: float, damp := 0.6, spread := 180.0, dir := Vector2.RIGHT) -> void:
+func burst(pos: Vector2, col: Color, amount: int, speed: float, life: float, size: float, damp := 0.6, spread := 180.0, dir := Vector2.RIGHT, lit := true) -> void:
 	var p = CPUParticles2D.new()
+	if lit:
+		p.texture = _dot
+		p.material = _add
+		size *= 0.32
 	p.amount = amount
 	p.lifetime = life
 	p.one_shot = true
@@ -182,12 +194,12 @@ func break_fx(pos: Vector2, col: Color, q: float, r: float) -> void:
 		burst(pos, D.glow(col, 2.2), 55, 110, 1.5, 2.6)
 		ring(pos, r, 140, D.glow(col, 1.8), 0.8)
 	else:
-		burst(pos, Color("5a5148"), 40, 270, 1.1, 4.5, 0.5)
+		burst(pos, Color("5a5148"), 40, 270, 1.1, 4.5, 0.5, 180.0, Vector2.RIGHT, false)
 		burst(pos, D.glow(D.AMBER, 2.6), 50, 320, 0.6, 2.0)
 		ring(pos, r, 260, D.glow(D.RED, 1.8), 0.5)
 
 func fracture(pos: Vector2, r: float) -> void:
-	burst(pos, Color("6d6358"), 35, 230, 0.9, 4.0, 0.5)
+	burst(pos, Color("6d6358"), 35, 230, 0.9, 4.0, 0.5, 180.0, Vector2.RIGHT, false)
 	burst(pos, D.glow(Color("ff9a6b"), 2.6), 45, 280, 0.55, 2.0)
 	ring(pos, r, 240, D.glow(D.RED, 1.6), 0.45)
 
@@ -200,7 +212,7 @@ func detonate(pos: Vector2) -> void:
 func fuel_blast(pos: Vector2) -> void:
 	ring(pos, 6, 360, D.glow(Color("ff7a3c"), 2.6), 0.6)
 	burst(pos, D.glow(Color("ff7a3c"), 2.8), 70, 300, 0.9, 2.6)
-	burst(pos, Color(0.3, 0.3, 0.32, 0.6), 30, 80, 2.0, 6.0, 0.3)
+	burst(pos, Color(0.3, 0.3, 0.32, 0.6), 30, 80, 2.0, 6.0, 0.3, 180.0, Vector2.RIGHT, false)
 
 func scan_pulse(pos: Vector2, r: float) -> void:
 	ring(pos, r, 220, D.glow(D.CYAN, 2.0), 0.6)

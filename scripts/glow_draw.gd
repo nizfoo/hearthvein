@@ -1,0 +1,105 @@
+extends Node2D
+## Fake bloom that works on every renderer (web included): soft additive halos under everything that emits light.
+
+var g  # main.gd
+var dot: Texture2D
+
+func _ready() -> void:
+	dot = make_dot(64)
+	var m = CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = m
+
+static func make_dot(size: int) -> Texture2D:
+	var gt = GradientTexture2D.new()
+	gt.width = size
+	gt.height = size
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var gr = Gradient.new()
+	gr.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
+	gr.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0.15), Color(1, 1, 1, 0)])
+	gt.gradient = gr
+	return gt
+
+func halo(p: Vector2, r: float, c: Color, a: float) -> void:
+	draw_texture_rect(dot, Rect2(p - Vector2(r, r), Vector2(r * 2, r * 2)), false, Color(minf(c.r, 1), minf(c.g, 1), minf(c.b, 1), a))
+
+func line_halo(a: Vector2, b: Vector2, c: Color, w: float, alpha: float) -> void:
+	var n = maxi(2, ceili(a.distance_to(b) / (w * 0.5)))
+	for i in n + 1:
+		halo(a.lerp(b, float(i) / n), w, c, alpha)
+
+func _draw() -> void:
+	var cpos: Vector2 = g.cam.get_screen_center_position()
+	var view = Rect2(cpos - Vector2(g.W, g.H) / 2 - Vector2(120, 120), Vector2(g.W, g.H) + Vector2(240, 240))
+	var t: float = g.t_now
+	# stations
+	for st in D.STA:
+		if not view.has_point(st.pos):
+			continue
+		if st.id == "hold":
+			halo(st.pos, 110, D.AMBER, 0.55 + 0.1 * sin(t * 2))
+			halo(st.pos, 40, Color("fff1cf"), 0.8)
+		else:
+			halo(st.pos, 95, D.RED, 0.5 + 0.12 * sin(t * 3))
+			halo(st.pos, 34, Color("ffd0a0"), 0.8)
+		for i in 3:
+			var act: bool = g.dock_info != null and g.dock_info.s == st and g.dock_info.i == i
+			if act:
+				var lp: Vector2 = st.pos + Vector2(137, 0).rotated(g.port_ang(i))
+				halo(lp, 26, D.MINT if g.dock_info.ok else D.AMBER, 0.6)
+	# rocks: veins, glints, crack glow, laser-lit face
+	for r in g.rocks:
+		if not view.has_point(r.pos):
+			continue
+		for p in r.spots:
+			var show: bool = r.scanned or (p.k == "vg" and r.comp.vg > 0.2 and sin(t * 3 + p.a * 5) > 0.85)
+			if show and p.k != "fe":
+				halo(r.pos + Vector2.from_angle(r.ang + p.a) * r.r * p.d, p.s * 3.5, D.ORE[p.k].col, 0.5)
+		if r.prog > 0:
+			halo(r.pos, r.r * 0.9, Color("ffb43a"), minf(0.45, r.prog / 200.0))
+	# wrecks
+	for w in g.wrecks:
+		if not view.has_point(w.pos):
+			continue
+		if w.scanned:
+			for p in w.plates:
+				if p.hp <= 0:
+					continue
+				var wp: Vector2 = g.w_world(w, p.lp)
+				if p.fuel:
+					halo(wp, 14, D.RED, 0.45 + 0.25 * sin(t * 6))
+				if p.comp and not p.got:
+					halo(wp, 12, D.MINT, 0.55)
+	# loose ore
+	for c in g.chunks:
+		halo(c.pos, 16, D.MAT[c.t].col, 0.7)
+	# beams
+	if g.laser_on:
+		var k: float = g.laser_eff * g.P
+		line_halo(g.ship.pos, g.laser_hit, g.laser_col, 12 + 10 * k, 0.28)
+		halo(g.laser_hit, 30 + 20 * k, g.laser_col, 0.85)
+		halo(g.laser_hit, 14, D.WHITE_HOT, 0.9)
+		if g.target != null:
+			halo(g.target.pos + (g.laser_hit - g.target.pos) * 0.6, g.target.r, D.AMBER, 0.25 * g.P)
+	if g.sal_on and g.sal_info != null:
+		var hc: Color = D.RED if g.s_heat > 85 else (D.AMBER if g.s_heat > 60 else D.MINT)
+		line_halo(g.ship.pos, g.sal_info.pw, hc, 12, 0.28)
+		halo(g.sal_info.pw, 28, Color("ff7a1e"), 0.9)
+		halo(g.sal_info.pw, 12, D.WHITE_HOT, 0.8)
+	# ship, engine, tug
+	if not g.docked or g.tow != null:
+		var sp: float = g.ship.vel.length()
+		var fwd = Vector2.from_angle(g.ship.a)
+		halo(g.ship.pos + fwd * 1, 10, D.AMBER, 0.55)
+		if sp > 20 and g.tow == null:
+			halo(g.ship.pos - fwd * 26, 16 + sp * 0.06, D.TRL[S.d.cos.trl].col, minf(0.8, sp / 140.0))
+	if g.tow != null:
+		halo(g.tow.pos, 14, D.RED if int(t * 4) % 2 == 0 else D.AMBER, 0.7)
+	# shock rings get a soft bloom too
+	for rg in g.rings:
+		draw_arc(rg.pos, rg.r, 0, TAU, 48, Color(minf(rg.col.r, 1), minf(rg.col.g, 1), minf(rg.col.b, 1), 0.25 * rg.l), 10.0 + 10.0 * rg.l)
+	if g.clamp_t > 0:
+		halo(g.ship.pos, 34, D.MINT, 0.4 * g.clamp_t)

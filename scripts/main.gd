@@ -5,6 +5,7 @@ var W = 390.0
 var H = 844.0
 var world: Node2D
 var drawer: Node2D
+var glow: Node2D
 var fx: Node2D
 var cam: Camera2D
 var hud: Control
@@ -88,6 +89,9 @@ func _build_scene() -> void:
 	drawer = preload("res://scripts/world_draw.gd").new()
 	drawer.g = self
 	world.add_child(drawer)
+	glow = preload("res://scripts/glow_draw.gd").new()
+	glow.g = self
+	world.add_child(glow)
 	fx = preload("res://scripts/fx.gd").new()
 	fx.g = self
 	world.add_child(fx)
@@ -301,6 +305,7 @@ func _process(delta: float) -> void:
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 12.0
 	fx.tick(dt)
 	drawer.queue_redraw()
+	glow.queue_redraw()
 	hud.queue_redraw()
 	if ui.visible:
 		ui.tick()

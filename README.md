@@ -2,9 +2,14 @@
 
 A cozy-with-stress top-down space mining game. Mine asteroids by balancing laser power against distance, strip derelict wrecks, smelt ore at Emberdeep, and work guild contracts for standing, liveries and specialist upgrades.
 
-Built with Godot 4.8 (Mobile renderer, HDR 2D glow). Portrait, touch-first; mouse and keyboard work for testing.
+Built with Godot 4.8 (Compatibility renderer so it runs in browsers; glow is drawn as soft additive halos in `scripts/glow_draw.gd`). Portrait, touch-first; mouse and keyboard work for testing.
 
-## Run it
+## Play
+In a browser, on phone or PC: https://nizfoo.github.io/hearthvein/
+
+Every push to `main` runs the smoke test, exports the web build and publishes it there (`.github/workflows/web.yml`).
+
+## Run it locally
 Open Godot, choose Import, select this folder's `project.godot`, then press F5.
 
 ## Controls
@@ -19,6 +24,7 @@ Open Godot, choose Import, select this folder's `project.godot`, then press F5.
 - `scripts/save.gd` (autoload `S`): progress, saved to `user://hearthvein_save.json`.
 - `scripts/main.gd`: simulation (flight, mining, salvage, docking, tow, smelting, contracts, input).
 - `scripts/world_draw.gd`: world rendering. Matter is dark; only working things emit HDR light.
+- `scripts/glow_draw.gd`: soft additive light halos (works on web).
 - `scripts/fx.gd`: particles.
 - `scripts/hud.gd`: flight HUD. `scripts/station_ui.gd`: docked screens.
 - `shaders/grain.gdshader`: film grain.
