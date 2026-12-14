@@ -116,6 +116,15 @@ func _station(st: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO, 0)
 
 # ---------------------------------------------------------------- rocks
+const BASE := {"lu": Color("1b2a34"), "th": Color("2c1b27"), "ri": Color("62788a")}
+const RIM := {"lu": Color("3f8ea0"), "th": Color("6a3050"), "ri": Color("bcd6e6")}
+
+func _inset(pts: PackedVector2Array, c: Vector2, f: float) -> PackedVector2Array:
+	var out = PackedVector2Array()
+	for p in pts:
+		out.append(c + (p - c) * f)
+	return out
+
 func _rock_points(r: Dictionary) -> PackedVector2Array:
 	var pts = PackedVector2Array()
 	var n: int = r.shape.size()
@@ -129,11 +138,22 @@ func _rock_points(r: Dictionary) -> PackedVector2Array:
 func _rock(r: Dictionary) -> void:
 	var pts = _rock_points(r)
 	var n = pts.size()
+	var base: Color = BASE.get(r.t, Color("2e2821"))
 	for i in n:
-		var c: Color = Color("2e2821") * r.shade[i]
+		var c: Color = base * r.shade[i]
 		c.a = 1.0
 		draw_colored_polygon(PackedVector2Array([r.pos, pts[i], pts[(i + 1) % n]]), c)
-	draw_polyline(_close(pts), Color("4a4036"), 2.5)
+	if r.t == "lu":
+		# inner facets: lines from the core to every other point, catching light
+		for i in range(0, n, 2):
+			draw_line(r.pos, pts[i], Color(0.37, 0.9, 1.0, 0.25), 1.2)
+	elif r.t == "ri":
+		draw_polyline(_close(_inset(pts, r.pos, 0.72)), Color(0.9, 0.97, 1.0, 0.22), 1.5)
+	elif r.t == "th":
+		var k = 0.5 + 0.5 * sin(g.t_now * TAU / D.RT.th.pp + r.ph)
+		for f in [0.35, 0.6]:
+			draw_arc(r.pos, r.r * f * (0.9 + 0.15 * k), 0, TAU, 28, Color(1, 0.31, 0.64, 0.15 + 0.35 * k), 1.5)
+	draw_polyline(_close(pts), RIM.get(r.t, Color("4a4036")), 2.5)
 	# rim light: cool ambient from upper left, hot amber where the laser falls
 	var lit: bool = g.laser_on and g.target == r
 	var to_ship: Vector2 = (g.ship.pos - r.pos).normalized()
@@ -179,7 +199,8 @@ func _target_marks(r: Dictionary) -> void:
 		draw_arc(r.pos, r.r + T.c, 0, TAU, 72, Color(0.3, 1.0, 0.71, 0.1), T.w * 1.2)
 		_dashed_circle(r.pos, r.r + T.c, Color(0.3, 1.0, 0.71, 0.45), 1.0, 60)
 		var yy: float = r.pos.y - r.r - 26
-		for k in ["vg", "co", "fe"]:
+		for i in range(D.OREK.size() - 1, -1, -1):
+			var k: String = D.OREK[i]
 			if r.units[k] > 0:
 				_text_c(Vector2(r.pos.x, yy), "%s %d" % [D.ORE[k].n, r.units[k]], 11, D.ORE[k].col)
 				yy -= 13

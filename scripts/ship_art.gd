@@ -128,6 +128,31 @@ static func draw(ci: CanvasItem, up: Dictionary, liv: Color, st: Dictionary) -> 
 			_poly(ci, pts, plate)
 			_outline(ci, pts, plate_hi, 1.0)
 
+	# --- cryo lining: frosted coolant bands round the aft hold, radiator fins at L3
+	var lv_cryo: int = up.get("cryo", 0)
+	if lv_cryo > 0:
+		var frost = Color("dff3ff")
+		for i in lv_cryo:
+			var x = -22.0 + i * 4.0
+			ci.draw_line(Vector2(x, -13.5), Vector2(x, 13.5), Color(frost.r, frost.g, frost.b, 0.75), 1.6)
+			ci.draw_line(Vector2(x, -13.5), Vector2(x, 13.5), D.glow(frost, 1.2, 0.25), 3.5)
+		if lv_cryo >= 3:
+			for sgn in [-1.0, 1.0]:
+				var fin = [Vector2(-26, 5 * sgn), Vector2(-33, 9 * sgn), Vector2(-33, 12 * sgn), Vector2(-24, 9 * sgn)]
+				_poly(ci, fin, METAL2)
+				_outline(ci, fin, frost.darkened(0.3), 1.0)
+
+	# --- phase tuner: a tuning-fork mast on the spine, its node pulsing
+	var lv_tune: int = up.get("tune", 0)
+	if lv_tune > 0:
+		var pink = Color("ff4fa3")
+		ci.draw_line(Vector2(-10, 0), Vector2(-3, 0), METAL2, 2.0)
+		for sgn in [-1.0, 1.0]:
+			ci.draw_line(Vector2(-3, 0), Vector2(-1, 2.5 * sgn), METAL2, 1.6)
+			ci.draw_line(Vector2(-1, 2.5 * sgn), Vector2(4 + 2 * lv_tune, 2.5 * sgn), plate_hi, 1.4)
+		var pulse = 0.5 + 0.5 * sin(t * TAU / 8.0 * 2.0)
+		ci.draw_circle(Vector2(-10, 0), 1.8 + 0.4 * lv_tune, D.glow(pink, 1.4 + pulse, 0.9))
+
 	# --- ore vacuum intakes
 	if lv_vac > 0:
 		var w = 2.0 + lv_vac

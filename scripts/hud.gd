@@ -58,7 +58,10 @@ func _draw() -> void:
 	if g.target != null and g.tow == null:
 		var r: Dictionary = g.target
 		var T: Dictionary = D.RT[r.t]
-		var b: Vector2 = g.band(T)
+		var b: Vector2 = g.band_r(r)
+		var ghost = Vector2.ZERO
+		if T.has("pa") and S.up("tune") >= 1:
+			ghost = g.band_r(r, 0.9)
 		var d: float = r.pos.distance_to(g.ship.pos) - r.r
 		var eff = exp(-pow((d - T.c) / T.w, 2))
 		var sc: bool = r.scanned
@@ -66,6 +69,8 @@ func _draw() -> void:
 		var mcol: Color = (D.RED if r.S > 85 else Color("e8d9b5")) if not sc else (D.AMBER if r.S > b.y else (D.MINT if in_w else D.DIM))
 		draw_rect(Rect2(bx, 12, bw, 12), Color(0.94, 0.9, 0.83, 0.08))
 		if sc:
+			if ghost != Vector2.ZERO:
+				draw_rect(Rect2(bx + bw * ghost.x / 100, 12, bw * (ghost.y - ghost.x) / 100, 12), Color(1, 0.31, 0.64, 0.22))
 			draw_rect(Rect2(bx + bw * b.x / 100, 12, bw * (b.y - b.x) / 100, 12), Color(0.3, 1, 0.71, 0.35))
 		draw_rect(Rect2(bx + bw * 0.9, 12, bw * 0.1, 12), Color(1, 0.24, 0.18, 0.45))
 		draw_rect(Rect2(bx + bw * minf(1, r.S / 100) - 2, 8, 4, 20), D.glow(mcol, 1.6))
@@ -89,6 +94,8 @@ func _draw() -> void:
 			draw_rect(Rect2(rx - 3, gt - 3, 19, gh + 6), Color(0.024, 0.027, 0.039, 0.75))
 			draw_rect(Rect2(lx, gt, 8, gh), Color(0.94, 0.9, 0.83, 0.12))
 			if sc:
+				if ghost != Vector2.ZERO:
+					draw_rect(Rect2(lx - 3, gt + gh * (1 - ghost.y / 100), 3, gh * (ghost.y - ghost.x) / 100), Color(1, 0.31, 0.64, 0.7))
 				draw_rect(Rect2(lx, gt + gh * (1 - b.y / 100), 8, gh * (b.y - b.x) / 100), Color(0.3, 1, 0.71, 0.5))
 			draw_rect(Rect2(lx, gt, 8, gh * 0.1), Color(1, 0.24, 0.18, 0.65))
 			draw_rect(Rect2(lx - 5, gt + gh * (1 - minf(1, r.S / 100)) - 2, 18, 4), D.glow(mcol, 1.8))
@@ -204,6 +211,8 @@ func _draw() -> void:
 	var cu: int = g.cargo_used()
 	var cp = S.cap()
 	_txt(Vector2(12, hy + 30), "Hold %d/%d" % [cu, cp], 12, ink8)
+	if g.cargo.ri > 0 and D.SUBL[S.up("cryo")] > 0:
+		_txt(Vector2(80, hy + 30), "· Rimefrost thawing", 12, D.glow(D.ORE.ri.col, 1.2, 0.6 + 0.4 * sin(g.t_now * 4)))
 	draw_rect(Rect2(12, hy + 36, 130, 6), Color(0.94, 0.9, 0.83, 0.1))
 	var cx = 12.0
 	for k in D.ALL:

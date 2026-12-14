@@ -24,7 +24,12 @@ const ORE := {
 	"fe": {"n": "Ferrite", "col": Color("a8a396"), "price": 6},
 	"co": {"n": "Corundite", "col": Color("e0902e"), "price": 18},
 	"vg": {"n": "Voidglass", "col": Color("a46bff"), "price": 55},
+	"lu": {"n": "Lumenite", "col": Color("5ee6ff"), "price": 30},
+	"th": {"n": "Thrumstone", "col": Color("ff4fa3"), "price": 30},
+	"ri": {"n": "Rimefrost", "col": Color("dff3ff"), "price": 16},
 }
+## Ore keys a rock can contain, rarest last.
+const OREK := ["fe", "co", "ri", "th", "lu", "vg"]
 const XTRA := {
 	"sc": {"n": "Salvage scrap", "col": Color("8f969f"), "price": 8},
 	"cp": {"n": "Salvaged component", "col": Color("4dffb5"), "price": 90},
@@ -33,33 +38,46 @@ const ING := {
 	"fi": {"n": "Ferrite ingot", "col": Color("e4dfd2"), "price": 14},
 	"ci": {"n": "Corundite ingot", "col": Color("f6b25a"), "price": 40},
 	"vi": {"n": "Voidglass crystal", "col": Color("c4b9ff"), "price": 120},
+	"li": {"n": "Lumen lens", "col": Color("a8f4ff"), "price": 90},
+	"ti": {"n": "Thrum core", "col": Color("ff8cc4"), "price": 80},
 }
-const RAW := ["fe", "co", "vg", "sc"]
-const REF := ["fi", "ci", "vi"]
-const ALL := ["fe", "co", "vg", "sc", "cp", "fi", "ci", "vi"]
-const REFOF := {"fe": "fi", "co": "ci", "vg": "vi", "sc": "fi"}
-var MAT := {}
+## Smeltable material. Rimefrost is not: it sublimates in a warm hold and is sold or delivered as is.
+const RAW := ["fe", "co", "vg", "lu", "th", "sc"]
+const REF := ["fi", "ci", "vi", "li", "ti"]
+const ALL := ["fe", "co", "vg", "lu", "th", "ri", "sc", "cp", "fi", "ci", "vi", "li", "ti"]
+const REFOF := {"fe": "fi", "co": "ci", "vg": "vi", "lu": "li", "th": "ti", "sc": "fi"}
+var MAT = {}
 
 # Rock classes: sweet spot c±w from the surface, stress band lo..hi, stress gain k, spikes/s, fracture damage.
 const RT := {
 	"fe": {"r": 34.0, "c": 80.0, "w": 30.0, "k": 50.0, "lo": 35.0, "hi": 72.0, "rate": 9.0, "spike": 0.0, "sp": 10.0, "fd": 25.0, "ff": 0.2},
 	"co": {"r": 30.0, "c": 65.0, "w": 22.0, "k": 60.0, "lo": 42.0, "hi": 66.0, "rate": 7.5, "spike": 0.18, "sp": 14.0, "fd": 50.0, "ff": 0.3},
 	"vg": {"r": 26.0, "c": 55.0, "w": 15.0, "k": 70.0, "lo": 50.0, "hi": 64.0, "rate": 6.5, "spike": 0.25, "sp": 18.0, "fd": 140.0, "ff": 0.8},
+	# Lumenite: cut cold. Low, narrow band and slow stress build. Above the band the crystal crazes and sheds ore; at 100 it shatters.
+	"lu": {"r": 28.0, "c": 70.0, "w": 22.0, "k": 30.0, "lo": 14.0, "hi": 30.0, "rate": 7.0, "spike": 0.0, "sp": 8.0, "fd": 18.0, "ff": 0.2, "craze": 1.3},
+	# Thrumstone: the safe band breathes up and down (pa = amplitude, pp = period). Stress answers the laser fast (resp), so you can ride it.
+	"th": {"r": 32.0, "c": 75.0, "w": 26.0, "k": 50.0, "lo": 42.0, "hi": 62.0, "rate": 8.5, "spike": 0.0, "sp": 10.0, "fd": 40.0, "ff": 0.3, "pa": 22.0, "pp": 8.0, "resp": 2.5},
+	# Rimefrost: big, soft and forgiving, but it sublimates out of a warm hold.
+	"ri": {"r": 36.0, "c": 85.0, "w": 32.0, "k": 45.0, "lo": 30.0, "hi": 76.0, "rate": 9.0, "spike": 0.0, "sp": 6.0, "fd": 15.0, "ff": 0.15},
 }
+## Seconds per unit of Rimefrost lost from the hold, by Cryo lining level (0 = never).
+const SUBL := [18.0, 40.0, 110.0, 0.0]
 const RANGE := 260.0
 const SCT := [1.6, 1.1, 0.75, 0.75]
 const SCR := [300.0, 400.0, 500.0, 500.0]
 const VAC := [0.0, 70.0, 120.0, 180.0]
 
 const UPS := [
-	{"id": "laser", "n": "Mining laser", "c": [{"cr": 150, "fe": 20}, {"cr": 400, "fi": 10, "co": 8}, {"cr": 1000, "ci": 10, "vi": 6}]},
-	{"id": "stab", "n": "Core stabiliser", "c": [{"cr": 200, "fe": 15, "co": 5}, {"cr": 500, "ci": 10}, {"cr": 1200, "ci": 8, "vi": 8}]},
+	{"id": "laser", "n": "Mining laser", "c": [{"cr": 150, "fe": 20}, {"cr": 400, "fi": 10, "co": 8}, {"cr": 1000, "ci": 10, "li": 6}]},
+	{"id": "stab", "n": "Core stabiliser", "c": [{"cr": 200, "fe": 15, "co": 5}, {"cr": 500, "ci": 10}, {"cr": 1200, "vi": 6, "ti": 6}]},
 	{"id": "hold", "n": "Cargo hold", "c": [{"cr": 120, "fe": 25}, {"cr": 350, "fi": 15}, {"cr": 900, "ci": 10, "vi": 4}]},
 	{"id": "hull", "n": "Hull plating", "c": [{"cr": 100, "fe": 30}, {"cr": 300, "fi": 20}, {"cr": 800, "ci": 12, "vi": 5}]},
 	{"id": "thrust", "n": "Thrusters", "c": [{"cr": 180, "fe": 15, "co": 5}, {"cr": 600, "ci": 10, "vi": 3}]},
-	{"id": "scan", "n": "Survey scanner", "c": [{"cr": 120, "fe": 15}, {"cr": 400, "co": 12}, {"cr": 900, "ci": 8, "vi": 4}]},
+	{"id": "scan", "n": "Survey scanner", "c": [{"cr": 120, "fe": 15}, {"cr": 400, "co": 12}, {"cr": 900, "ci": 8, "li": 4}]},
 	{"id": "scrape", "n": "Salvage scraper", "c": [{"cr": 150, "fe": 15}, {"cr": 450, "fi": 10}, {"cr": 1000, "ci": 8, "vi": 4}]},
 	{"id": "vac", "n": "Ore vacuum", "c": [{"cr": 150, "fe": 15}, {"cr": 450, "fi": 12}, {"cr": 1000, "ci": 8, "vi": 5}]},
+	{"id": "cryo", "n": "Cryo lining", "c": [{"cr": 200, "fi": 10, "ri": 10}, {"cr": 500, "ci": 6, "ri": 20}, {"cr": 1100, "li": 5, "ti": 5}]},
+	{"id": "tune", "n": "Phase tuner", "c": [{"cr": 250, "th": 12}, {"cr": 650, "ti": 6, "ci": 4}]},
 ]
 
 func up_desc(id: String, l: int) -> String:
@@ -72,6 +90,8 @@ func up_desc(id: String, l: int) -> String:
 		"scan": return "Scans take %ss at up to %d m.%s" % [str(SCT[l]), int(SCR[l]), " Passive survey: nearby rocks scan themselves." if l >= 3 else " Level 3 adds a passive survey."]
 		"scrape": return "Scrapes %d%% faster and sheds heat %d%% faster" % [l * 30, l * 30]
 		"vac": return "Pulls loose ore toward your ship (reach now %d m)" % int(VAC[l])
+		"cryo": return "Keeps Rimefrost frozen in your hold (%s)" % ("loses 1 unit every %ds" % int(SUBL[l]) if SUBL[l] > 0 else "no loss at all")
+		"tune": return "Calms Thrumstone's breathing band (swing −%d%%) and shows where it is heading next" % (l * 35)
 	return ""
 
 const METH := [

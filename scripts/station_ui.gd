@@ -270,6 +270,7 @@ func _header(title: String, sub: String, col: Color) -> void:
 	cr.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var tools = _row(box, 6)
 	_btn(tools, "Sound: on" if A.enabled else "Sound: off", func(): A.set_enabled(not A.enabled); render(), true, true, true)
+	_btn(tools, "Music: on" if A.music_on else "Music: off", func(): A.set_music(not A.music_on); render(), A.enabled, true, true)
 	if not g.at_smelter:
 		_btn(tools, "Replay tutorial", _replay_tut, S.d.get("tut_done", false), true, true)
 	var line = ColorRect.new()

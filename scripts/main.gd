@@ -205,10 +205,22 @@ func band(T: Dictionary) -> Vector2:
 	var st = S.up("stab")
 	return Vector2(T.lo - 3 * st, minf(95.0, T.hi + 3 * st))
 
+## A rock's live safe band. Thrumstone's band breathes; everything else is fixed.
+func band_r(r: Dictionary, ahead := 0.0) -> Vector2:
+	var b = band(D.RT[r.t])
+	var o = pulse_off(r, ahead)
+	return Vector2(b.x + o, minf(95.0, b.y + o))
+
+func pulse_off(r: Dictionary, ahead := 0.0) -> float:
+	var T: Dictionary = D.RT[r.t]
+	if not T.has("pa"):
+		return 0.0
+	return T.pa * (1.0 - 0.35 * S.up("tune")) * sin((t_now + ahead) * TAU / T.pp + r.get("ph", 0.0))
+
 func comp_txt(r: Dictionary) -> String:
 	var parts = []
-	for k in ["fe", "co", "vg"]:
-		if r.comp[k] > 0.005:
+	for k in D.OREK:
+		if r.comp.get(k, 0.0) > 0.005:
 			parts.append("%s %d%%" % [D.ORE[k].n, roundi(r.comp[k] * 100)])
 	parts.append("slag %d%%" % roundi(r.comp.sl * 100))
 	return ", ".join(parts)
@@ -222,18 +234,40 @@ func gen_sector() -> void:
 		var dist = randf_range(500, 1900)
 		var cen = Vector2.from_angle(a) * dist
 		var tier = dist / 1900.0
+		# Some clusters are a field of one of the newer classes. Rimefrost lies out at the cold fringe.
+		var flavor = ""
+		var roll = randf()
+		if dist > 1350 and roll < 0.3:
+			flavor = "ri"
+		elif dist > 850 and roll < 0.5:
+			flavor = "th"
+		elif dist > 650 and roll < 0.7:
+			flavor = "lu"
 		var m = 6 + randi() % 7
 		for i in m:
 			var p = cen + Vector2(_gauss(), _gauss()) * 260
 			if p.length() < 300 or p.distance_to(D.STA[1].pos) < 330:
 				continue
-			var wf = randf_range(0.3, 1.0) * (1.25 - tier)
-			var wc = randf() * (0.15 + tier)
-			var wv = randf_range(0.08, 0.5) * (0.3 + tier) if randf() < 0.08 + 0.5 * tier else 0.0
-			var sl = randf_range(0.1, 0.4)
-			var sm = (wf + wc + wv) / (1.0 - sl)
-			wf /= sm; wc /= sm; wv /= sm
-			var t = "vg" if wv >= 0.12 else ("co" if wc >= 0.25 else "fe")
+			var comp = {}
+			var t = ""
+			if flavor != "" and randf() < 0.7:
+				t = flavor
+				var main = randf_range(0.45, 0.8)
+				var side = randf_range(0.0, 1.0 - main)
+				comp = {flavor: main, "fe": side * (0.0 if flavor == "ri" else 1.0)}
+				if flavor == "ri":
+					comp[flavor] = main + side * 0.6
+			else:
+				var wf = randf_range(0.3, 1.0) * (1.25 - tier)
+				var wc = randf() * (0.15 + tier)
+				var wv = randf_range(0.08, 0.5) * (0.3 + tier) if randf() < 0.08 + 0.5 * tier else 0.0
+				comp = {"fe": wf, "co": wc, "vg": wv}
+			var sl = randf_range(0.1, 0.4) if t != "ri" else randf_range(0.05, 0.15)
+			var sm = 0.0
+			for k in comp: sm += comp[k]
+			for k in comp: comp[k] = comp[k] / sm * (1.0 - sl)
+			if t == "":
+				t = "vg" if comp.vg >= 0.12 else ("co" if comp.co >= 0.25 else "fe")
 			var T: Dictionary = D.RT[t]
 			var clash = false
 			for o in rocks:
@@ -242,22 +276,45 @@ func gen_sector() -> void:
 					break
 			if clash:
 				continue
-			var tot = randi_range(9, 15)
-			var units = {"fe": roundi(tot * wf), "co": roundi(tot * wc), "vg": maxi(1, roundi(tot * wv)) if wv > 0 else 0}
-			var spots = []
-			for s in 9:
-				var u = randf() * (wf + wc + wv)
-				var k = "fe" if u < wf else ("co" if u < wf + wc else "vg")
-				spots.append({"k": k, "a": randf() * TAU, "d": randf_range(0.15, 0.7), "s": randf_range(2.0, 4.5)})
-			var shape = []
-			var shade = []
-			for s in 11:
-				shape.append(randf_range(0.78, 1.12))
-				shade.append(randf_range(0.75, 1.3))
-			rocks.append({"t": t, "home": p, "pos": p, "vel": Vector2.ZERO, "r": T.r * randf_range(0.9, 1.25),
-				"ang": randf() * 6.0, "spin": randf_range(-0.4, 0.4), "prog": 0.0, "S": 0.0, "qs": 0.0, "fr": 0,
-				"comp": {"fe": wf, "co": wc, "vg": wv, "sl": sl}, "units": units, "yield": units.fe + units.co + units.vg,
-				"scanned": false, "sc": 0.0, "spots": spots, "shape": shape, "shade": shade})
+			rocks.append(make_rock(t, p, comp, sl, randi_range(9, 15) + (4 if t == "ri" else 0)))
+
+## Build a rock of class t at p. comp holds ore fractions (any of D.OREK); sl is the slag fraction.
+func make_rock(t: String, p: Vector2, comp: Dictionary, sl: float, tot: int) -> Dictionary:
+	var T: Dictionary = D.RT[t]
+	var units = {}
+	var cmp = {"sl": sl}
+	var y = 0
+	for k in D.OREK:
+		var w: float = comp.get(k, 0.0)
+		cmp[k] = w
+		units[k] = roundi(tot * w)
+		if k == t or (k == "vg" and w > 0):
+			units[k] = maxi(1, units[k])
+		y += units[k]
+	var spots = []
+	for i in 9:
+		var u = randf() * (1.0 - sl)
+		var k = t
+		for kk in D.OREK:
+			u -= cmp[kk]
+			if u <= 0 and cmp[kk] > 0:
+				k = kk
+				break
+		spots.append({"k": k, "a": randf() * TAU, "d": randf_range(0.15, 0.7), "s": randf_range(2.0, 4.5)})
+	var shape = []
+	var shade = []
+	for i in 11:
+		if t == "lu":
+			shape.append(randf_range(1.0, 1.22) if i % 2 == 0 else randf_range(0.62, 0.78))
+		elif t == "ri":
+			shape.append(randf_range(0.88, 1.08))
+		else:
+			shape.append(randf_range(0.78, 1.12))
+		shade.append(randf_range(0.75, 1.3))
+	return {"t": t, "home": p, "pos": p, "vel": Vector2.ZERO, "r": T.r * randf_range(0.9, 1.25),
+		"ang": randf() * 6.0, "spin": randf_range(-0.4, 0.4) * (0.4 if t == "ri" else 1.0), "prog": 0.0, "S": 0.0, "qs": 0.0, "fr": 0,
+		"comp": cmp, "units": units, "yield": y, "ph": randf() * TAU, "cz": 0.0,
+		"scanned": false, "sc": 0.0, "spots": spots, "shape": shape, "shade": shade}
 
 func _gauss() -> float:
 	return randf() + randf() + randf() - 1.5
@@ -323,7 +380,7 @@ func near_plate(w: Dictionary):
 
 func lose_unit(r: Dictionary) -> void:
 	var k = "fe"
-	for o in ["co", "vg", "fe"]:
+	for o in D.OREK:
 		if r.units[o] > r.units[k]:
 			k = o
 	if r.units[k] > 0:
@@ -381,17 +438,9 @@ func start_tutorial() -> void:
 	tut = 0
 	var p = Vector2.from_angle(port_ang(0) + 0.55) * 520
 	rocks = rocks.filter(func(r): return r.home.distance_to(p) > 170)
-	var shape = []
-	var shade = []
-	for i in 11:
-		shape.append(randf_range(0.82, 1.1))
-		shade.append(randf_range(0.8, 1.25))
-	var spots = []
-	for i in 9:
-		spots.append({"k": "fe", "a": randf() * TAU, "d": randf_range(0.15, 0.7), "s": randf_range(2.0, 4.0)})
-	tut_rock = {"t": "fe", "home": p, "pos": p, "vel": Vector2.ZERO, "r": 38.0, "ang": 0.0, "spin": 0.15, "prog": 0.0, "S": 0.0,
-		"qs": 0.0, "fr": 0, "comp": {"fe": 0.85, "co": 0.0, "vg": 0.0, "sl": 0.15}, "units": {"fe": 10, "co": 0, "vg": 0},
-		"yield": 10, "scanned": false, "sc": 0.0, "spots": spots, "shape": shape, "shade": shade}
+	tut_rock = make_rock("fe", p, {"fe": 0.85}, 0.15, 10)
+	tut_rock.r = 38.0
+	tut_rock.spin = 0.15
 	rocks.append(tut_rock)
 	toast_t = 0
 
@@ -426,8 +475,24 @@ func skip_tutorial() -> void:
 
 
 ## Continuous sound follows the game state every frame.
+var danger = 0.0
+
 func _sound(dt: float) -> void:
 	var flying = not docked or tow != null
+	# Music: the tense layer rises with stress, heat, unstable pockets and low hull.
+	var dg = 0.0
+	if flying and tow == null:
+		if laser_on and target != null:
+			var bb = band_r(target)
+			dg = maxf(dg, 0.3 + 0.5 * clampf((target.S - bb.x) / maxf(1.0, bb.y - bb.x), 0.0, 1.0))
+			if target.S > bb.y or target.get("warn", 0.0) > 0.0:
+				dg = 1.0
+		if sal_on:
+			dg = maxf(dg, 0.3 + 0.7 * clampf((s_heat - 50.0) / 40.0, 0.0, 1.0))
+		if hull / S.max_hull() < 0.35:
+			dg = maxf(dg, 0.75)
+	danger = move_toward(danger, dg, dt * (0.8 if dg > danger else 0.12))
+	A.music(0.42 * (1.0 - 0.35 * danger), 0.5 * danger, dt)
 	A.loop("ambient_loop", 0.32)
 	var spf = clampf(ship.vel.length() / 140.0, 0, 1.2) if flying else 0.0
 	A.loop("engine_loop", 0.45 * spf, 0.75 + 0.4 * spf)
@@ -435,7 +500,7 @@ func _sound(dt: float) -> void:
 	var overload = false
 	if laser_on and target != null:
 		stress = clampf(target.S / 100.0, 0, 1)
-		var b = band(D.RT[target.t])
+		var b = band_r(target)
 		overload = target.S > (b.y if target.scanned else 85.0) or target.get("warn", 0.0) > 0.0
 	A.loop("laser_loop", 0.35 * (0.45 + 0.55 * P) if laser_on else 0.0, 0.75 + 0.35 * P + 0.35 * stress)
 	A.loop("scrape_loop", 0.4 * (0.5 + 0.5 * P) if sal_on else 0.0, 0.85 + 0.3 * P)
@@ -513,7 +578,10 @@ func update(dt: float) -> void:
 			buzz(12)
 			A.play("scan_done")
 			ev("scan")
-			var cls = " Voidglass-class: an overcharge will detonate it." if target.t == "vg" else (" Corundite-class: expect stress spikes." if target.t == "co" else " Ferrite-class: forgiving.")
+			var cls = {"vg": " Voidglass-class: an overcharge will detonate it.", "co": " Corundite-class: expect stress spikes.", "fe": " Ferrite-class: forgiving.",
+				"lu": " Lumenite-class: cut it cold. Above the band the crystal crazes and sheds ore.",
+				"th": " Thrumstone-class: the safe band breathes. Ride it with your power.",
+				"ri": " Rimefrost-class: soft and easy, but it sublimates in a warm hold. Get it home fast."}[target.t]
 			core("Scan complete: %s. %d units.%s" % [comp_txt(target), target["yield"], cls])
 	if lv >= 3:
 		for r in rocks:
@@ -540,6 +608,7 @@ func update(dt: float) -> void:
 		ship.a = ship.vel.angle()
 
 	_chunks(dt)
+	_sublimate(dt)
 	_tutorial(dt)
 	if _stations(dt):
 		return
@@ -562,10 +631,10 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 	var d: float = r.pos.distance_to(ship.pos) - r.r
 	var eff = exp(-pow((d - T.c) / T.w, 2))
 	var close: float = (T.c - d) / T.c * 1.5 if d < T.c else 0.0
-	var b = band(T)
+	var b = band_r(r)
 	if on:
 		ship.a = (r.pos - ship.pos).angle()
-		r.S += (P * T.k * (1 + close) - r.S * 0.5) * dt
+		r.S += (P * T.k * (1 + close) - r.S * 0.5) * dt * T.get("resp", 1.0)
 		# Spikes are telegraphed: the rock shudders for 0.6 s, then the pocket blows. A cooldown stops them stacking.
 		r["scd"] = maxf(0.0, r.get("scd", 0.0) - dt)
 		if r.get("warn", 0.0) > 0.0:
@@ -584,7 +653,31 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 		laser_hit = r.pos + (ship.pos - r.pos).normalized() * r.r * 0.9
 		laser_col = Color("e8d9b5") if not r.scanned else (D.AMBER if r.S > b.y else (D.MINT if r.S >= b.x else Color("a99c84")))
 	else:
-		r.S += -r.S * 0.5 * dt
+		r.S += -r.S * 0.5 * dt * T.get("resp", 1.0)
+	if on and T.has("craze") and r.S > b.y:
+		r.cz += dt
+		if r.cz >= T.craze:
+			r.cz = 0.0
+			lose_unit(r)
+			fx.burst(r.pos + Vector2.from_angle(randf() * TAU) * r.r * 0.8, D.ORE.lu.col, 10, 80, 0.5, 1.6)
+			A.play("craze", -2.0, randf_range(0.9, 1.15))
+			buzz(15)
+			if r["yield"] <= 0:
+				fx.burst(r.pos, D.ORE.lu.col, 50, 120, 1.2, 2.0)
+				A.play("shatter", -4.0)
+				rocks.erase(r)
+				locked = null
+				target = null
+				laser_on = false
+				P = 0.0
+				pwr_id = -1
+				core("The crystal crazed to dust. Nothing left to cut.")
+				return
+			if r.get("cz_told", false) == false:
+				r["cz_told"] = true
+				core("The crystal is crazing! Every second over the band sheds ore. Ease off.")
+	elif T.has("craze"):
+		r.cz = maxf(0.0, r.cz - dt)
 	if on and r.S >= b.x and r.S <= b.y:
 		var heat_bonus: float = 0.7 + 0.6 * clampf((r.S - b.x) / (b.y - b.x), 0.0, 1.0)
 		var dp: float = T.rate * eff * (0.5 + P) * heat_bonus * (1 + 0.25 * S.up("laser")) * (1.1 if S.spec("prMaster") else 1.0) * dt
@@ -610,6 +703,9 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 		cause = "A Voidglass vein detonated under your laser and tore the ship apart."
 		core("Voidglass detonation! Hull −%d. The plating held. Barely." % dmg if hull > 0 else "Voidglass detonation!")
 		return
+	elif r.S >= 100 and r.t == "lu":
+		_shatter(r, roundi(T.fd * maxf(T.ff, minf(1.0, 1 - d / 150.0))))
+		return
 	elif r.S >= 100:
 		var dmg = roundi(T.fd * maxf(T.ff, minf(1.0, 1 - d / 150.0)))
 		hull -= dmg
@@ -629,10 +725,38 @@ func _mine(r: Dictionary, on: bool, dt: float) -> void:
 	if r.prog >= 100:
 		_break_rock(r)
 
+## Lumenite overcharged: the crystal bursts. A little ore survives, flung far; the rest is dust.
+func _shatter(r: Dictionary, dmg: int) -> void:
+	hull -= dmg
+	cause = "A Lumenite crystal shattered and shredded your hull."
+	for k in D.OREK:
+		var left = floori(r.units[k] * 0.35)
+		while left > 0:
+			var u = mini(2, left)
+			left -= u
+			var a = randf() * TAU
+			chunks.append({"t": k, "n": u, "pos": r.pos + Vector2.from_angle(a) * r.r * 0.5,
+				"vel": Vector2.from_angle(a) * randf_range(160, 240) + r.vel, "ang": randf() * 6.0, "spin": randf_range(-5, 5)})
+	fx.burst(r.pos, D.ORE.lu.col, 60, 260, 0.9, 2.2)
+	fx.fracture(r.pos, r.r)
+	A.play("shatter")
+	hitstop(0.09)
+	buzz(90)
+	flash = 0.6
+	shake = 0.7
+	boom = 1.0
+	rocks.erase(r)
+	locked = null
+	target = null
+	laser_on = false
+	P = 0.0
+	pwr_id = -1
+	core("Shattered! Most of the Lumenite turned to glittering dust. Hull −%d." % dmg)
+
 func _break_rock(r: Dictionary) -> void:
 	var q = clampf(r.qs / r.prog * (1 - 0.25 * r.fr) + (0.1 if S.spec("prMaster") else 0.0), 0.0, 1.0)
 	var base = 12 + 160 * pow(1 - q, 1.4)
-	for k in ["fe", "co", "vg"]:
+	for k in D.OREK:
 		var left: int = r.units[k]
 		while left > 0:
 			var u = mini(2, left)
@@ -766,6 +890,32 @@ func _salvage(dt: float, full: bool) -> void:
 		s_heat = maxf(0.0, s_heat - 30 * (1 + 0.3 * lvs) * dt)
 	s_lock = maxf(0.0, s_lock - dt)
 
+var subl_t = 0.0
+var wisp_t = 0.0
+var subl_told = false
+
+## Rimefrost boils off out of a warm hold, a unit at a time, unless the hold has cryo lining.
+func _sublimate(dt: float) -> void:
+	if cargo.ri <= 0:
+		subl_t = 0.0
+		return
+	wisp_t -= dt
+	if wisp_t <= 0:
+		wisp_t = 0.25
+		fx.burst(ship.pos + Vector2(randf_range(-8, 8), randf_range(-8, 8)), D.ORE.ri.col, 2, 18, 1.2, 2.5, 0.8, 180.0, Vector2.RIGHT, false)
+	var per: float = D.SUBL[S.up("cryo")]
+	if per <= 0:
+		return
+	if not subl_told:
+		subl_told = true
+		core("Rimefrost aboard. It sublimates in a warm hold: one unit every %ds. Get it home, or fit Cryo lining." % int(per))
+	subl_t += dt
+	if subl_t >= per:
+		subl_t = 0.0
+		cargo.ri -= 1
+		floats.append({"pos": ship.pos + Vector2(0, -18), "t": "−1 Rimefrost (sublimated)", "l": 1.0})
+		fx.burst(ship.pos, D.ORE.ri.col, 10, 40, 1.0, 2.5, 0.8, 180.0, Vector2.RIGHT, false)
+
 func _chunks(dt: float) -> void:
 	var mag: float = D.VAC[S.up("vac")]
 	var fl = cargo_used() >= S.cap()
@@ -791,7 +941,7 @@ func _chunks(dt: float) -> void:
 				floats.append({"pos": c.pos + Vector2(0, -10), "t": "+%d %s" % [gcount, D.MAT[c.t].n], "l": 1.0})
 				fx.pickup(c.pos, D.MAT[c.t].col)
 				buzz(8)
-				A.play("pickup", -6.0, {"fe": 0.8, "co": 1.0, "vg": 1.26, "sc": 0.7, "cp": 1.12}.get(c.t, 1.0) * randf_range(0.97, 1.03))
+				A.play("pickup", -6.0, {"fe": 0.8, "co": 1.0, "vg": 1.26, "lu": 1.4, "th": 1.12, "ri": 1.5, "sc": 0.7, "cp": 1.12}.get(c.t, 1.0) * randf_range(0.97, 1.03))
 				if c.t == "cp":
 					ev("comp")
 				if c.n <= 0:
@@ -906,6 +1056,7 @@ func launch() -> void:
 	locked_w = null
 	cause = ""
 	ward_used = false
+	subl_told = false
 	min_h = 1.0
 	gen_sector()
 	gen_wrecks()
@@ -1020,9 +1171,10 @@ func gen_offer(g: String) -> Dictionary:
 		if ty == "deliver":
 			var opts = ["fe"]
 			if t >= 1: opts.append("co")
-			if t >= 2: opts.append("vg")
+			if t >= 1: opts.append("lu")
+			if t >= 2: opts.append_array(["vg", "th"])
 			var k: String = opts.pick_random()
-			var n: int = {"fe": 20 + 10 * t, "co": 10 + 5 * t, "vg": 4 + 2 * t}[k]
+			var n: int = {"fe": 20 + 10 * t, "co": 10 + 5 * t, "vg": 4 + 2 * t, "lu": 8 + 3 * t, "th": 8 + 3 * t}[k]
 			c = {"ty": ty, "k": k, "n": n, "txt": "Deliver %d raw %s to Hearthvein Hold" % [n, D.MAT[k].n], "cr": roundi(n * D.MAT[k].price * 1.6)}
 		elif ty == "clean":
 			c = {"ty": ty, "n": 2 + t, "txt": "Break %d rocks at 80%%+ break quality" % (2 + t), "cr": 120 + 60 * t}
@@ -1034,17 +1186,20 @@ func gen_offer(g: String) -> Dictionary:
 		if ty == "ingot":
 			var opts = ["fi"]
 			if t >= 1: opts.append("ci")
-			if t >= 2: opts.append("vi")
+			if t >= 2: opts.append_array(["vi", "li", "ti"])
 			var k: String = opts.pick_random()
-			var n: int = {"fi": 10 + 5 * t, "ci": 6 + 3 * t, "vi": 3 + t}[k]
+			var n: int = {"fi": 10 + 5 * t, "ci": 6 + 3 * t, "vi": 3 + t, "li": 3 + t, "ti": 3 + t}[k]
 			c = {"ty": ty, "k": k, "n": n, "txt": "Deliver %d %s to Emberdeep Smelter" % [n, D.MAT[k].n], "cr": roundi(n * D.MAT[k].price * 1.5)}
 		elif ty == "slow":
 			c = {"ty": ty, "n": 15 + 5 * t, "txt": "Start an Ancestral slow-fire of %d+ units" % (15 + 5 * t), "cr": 150 + 60 * t}
 		else:
 			c = {"ty": ty, "n": 30 + 15 * t, "txt": "Refine %d units at Guild standard or slower" % (30 + 15 * t), "cr": 180 + 70 * t}
 	else:
-		var ty: String = ["scan", "full", "fringe", "salvage"].pick_random()
-		if ty == "scan":
+		var ty: String = ["scan", "full", "fringe", "salvage", "rime"].pick_random()
+		if ty == "rime":
+			var n = 10 + 4 * t
+			c = {"ty": "deliver", "k": "ri", "n": n, "txt": "Deliver %d Rimefrost to Hearthvein Hold before it boils off" % n, "cr": roundi(n * D.ORE.ri.price * 2.0)}
+		elif ty == "scan":
 			c = {"ty": ty, "n": 5 + 3 * t, "txt": "Scan %d rocks or wrecks" % (5 + 3 * t), "cr": 100 + 50 * t}
 		elif ty == "full":
 			var h = mini(95, 60 + 8 * t)

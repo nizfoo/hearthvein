@@ -91,7 +91,7 @@ func _process(dt: float) -> void:
 			p_timer -= dt
 			if p_timer <= 0:
 				p_timer = 0.25
-				var b = m.band(T)
+				var b = m.band_r(tgt)
 				var aim = (b.x + b.y) / 2.0
 				if prof == "greedy": aim = b.y - 3.0
 				if prof == "skilled": aim = b.x + (b.y - b.x) * 0.7
@@ -141,7 +141,9 @@ func _pick():
 	for r in m.rocks:
 		if careful_vg and r.scanned and r.t == "vg":
 			continue
-		var val = r.units.fe * 6 + r.units.co * 18 + r.units.vg * 55
+		var val = 0.0
+		for k in D.OREK:
+			val += r.units[k] * D.ORE[k].price
 		var d = r.pos.distance_to(m.ship.pos)
 		var sc = val / (d + 250.0)
 		if sc > bs:
@@ -169,7 +171,7 @@ func _died() -> void:
 func _dock_and_shop() -> void:
 	m.stick = null
 	var held = m.cargo.duplicate()
-	for k in ["fe", "co", "vg"]:
+	for k in D.OREK:
 		cur.units += held[k]
 		cur.value += held[k] * D.MAT[k].price
 	m.dock(D.STA[0])

@@ -19,7 +19,7 @@ func _process(dt: float) -> void:
 			get_tree().quit()
 			return
 		for k in S.d.up:
-			S.d.up[k] = mini(lvl, 3 if k != "thrust" else 2)
+			S.d.up[k] = mini(lvl, 2 if k in ["thrust", "tune"] else 3)
 		if lvl == 3:
 			for x in D.SPECS: S.d.spec[x.id] = true
 			S.d.cos.liv = "fw"

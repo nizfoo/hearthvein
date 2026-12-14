@@ -68,6 +68,16 @@ func _draw() -> void:
 				halo(r.pos + Vector2.from_angle(r.ang + p.a) * r.r * p.d, p.s * 3.5, D.ORE[p.k].col, 0.5)
 		if r.prog > 0:
 			halo(r.pos, r.r * 0.9, Color("ffb43a"), minf(0.45, r.prog / 200.0))
+		match r.t:
+			"lu":
+				halo(r.pos, r.r * 0.8, D.ORE.lu.col, 0.16 + 0.08 * sin(t * 2.0 + r.ph))
+				var gi = int(t * 3 + r.ph * 5) % r.shape.size()
+				if gi % 2 == 0:
+					halo(r.pos + Vector2.from_angle(r.ang + gi * TAU / r.shape.size()) * r.r * r.shape[gi], 10, Color("d8fbff"), 0.5 * absf(sin(t * 9.4)))
+			"th":
+				halo(r.pos, r.r * 1.3, D.ORE.th.col, 0.08 + 0.3 * (0.5 + 0.5 * sin(t * TAU / D.RT.th.pp + r.ph)))
+			"ri":
+				halo(r.pos, r.r * 1.25, D.ORE.ri.col, 0.1)
 	# wrecks
 	for w in g.wrecks:
 		if not view.has_point(w.pos):

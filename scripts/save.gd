@@ -1,14 +1,14 @@
 extends Node
 ## Persistent progress. One JSON file in the user data folder.
 
-var PATH := "user://hearthvein_save.json"
-var d := {}
+var PATH = "user://hearthvein_save.json"
+var d = {}
 
 func defaults() -> Dictionary:
 	return {
 		"credits": 0,
-		"stores": {"fe": 0, "co": 0, "vg": 0, "sc": 0, "cp": 0, "fi": 0, "ci": 0, "vi": 0},
-		"up": {"laser": 0, "stab": 0, "hold": 0, "hull": 0, "thrust": 0, "scan": 0, "scrape": 0, "vac": 0},
+		"stores": {"fe": 0, "co": 0, "vg": 0, "lu": 0, "th": 0, "ri": 0, "sc": 0, "cp": 0, "fi": 0, "ci": 0, "vi": 0, "li": 0, "ti": 0},
+		"up": {"laser": 0, "stab": 0, "hold": 0, "hull": 0, "thrust": 0, "scan": 0, "scrape": 0, "vac": 0, "cryo": 0, "tune": 0},
 		"hull": 100.0,
 		"runs": 0, "mined": 0, "done": 0, "intro": false,
 		"jobs": [],
@@ -26,7 +26,7 @@ func load_save() -> void:
 	d = defaults()
 	if not FileAccess.file_exists(PATH):
 		return
-	var f := FileAccess.open(PATH, FileAccess.READ)
+	var f = FileAccess.open(PATH, FileAccess.READ)
 	if f == null:
 		return
 	var j = JSON.parse_string(f.get_as_text())
@@ -45,7 +45,7 @@ func load_save() -> void:
 	d.credits = int(d.credits)
 
 func persist() -> void:
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	var f = FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(d))
 

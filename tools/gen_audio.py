@@ -227,6 +227,35 @@ def spike():
     return bp(noise(d), 400, 2000) * decay(d, 0.08) + sine(lambda t: 300 + 900 * t, d) * decay(d, 0.1) * 0.5
 
 
+def craze():
+    """Glass ticking under strain: a few bright inharmonic tinks."""
+    d = 0.5
+    x = np.zeros(int(SR * d))
+    for i, (f, off) in enumerate([(3100, 0.0), (4470, 0.035), (2650, 0.08)]):
+        n0 = int(off * SR)
+        seg = (sine(f, d - off) + 0.4 * sine(f * 2.71, d - off)) * decay(d - off, 0.05)
+        x[n0:n0 + len(seg)] += seg * (1.0 - 0.25 * i)
+    x += hp(noise(d), 4000) * decay(d, 0.02) * 0.6
+    return x
+
+
+def shatter():
+    """A crystal bursting: a sharp crack, then a long shower of glassy tinkles."""
+    d = 2.2
+    x = hp(noise(d), 2500) * decay(d, 0.04) * 1.2
+    x += sine(lambda t: 160 - 80 * t, d) * decay(d, 0.12) * 0.7
+    for i in range(45):
+        off = rng.uniform(0.02, 1.4) ** 1.6
+        f = rng.uniform(2200, 6500)
+        n0 = int(off * SR)
+        dd = d - off
+        if dd <= 0.05:
+            continue
+        seg = (sine(f, dd) + 0.3 * sine(f * 2.4, dd)) * decay(dd, rng.uniform(0.04, 0.15))
+        x[n0:n0 + len(seg)] += seg * rng.uniform(0.15, 0.4) * (1 - off / d)
+    return x
+
+
 if __name__ == "__main__":
     save("ambient_loop", ambient(), 0.6)
     save("laser_loop", laser(), 0.7)
@@ -247,3 +276,5 @@ if __name__ == "__main__":
     save("click", click(), 0.4)
     save("overheat", overheat(), 0.8)
     save("spike", spike(), 0.8)
+    save("craze", craze(), 0.55)
+    save("shatter", shatter(), 0.9)
