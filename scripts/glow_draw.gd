@@ -2,6 +2,7 @@ extends Node2D
 ## Fake bloom that works on every renderer (web included): soft additive halos under everything that emits light.
 
 var g  # main.gd
+const ART = preload("res://scripts/art.gd")
 var dot: Texture2D
 
 func _ready() -> void:
@@ -9,6 +10,7 @@ func _ready() -> void:
 	var m = CanvasItemMaterial.new()
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = m
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
 static func make_dot(size: int) -> Texture2D:
 	var gt = GradientTexture2D.new()
@@ -47,6 +49,9 @@ func _draw() -> void:
 	for st in D.STA:
 		if not view.has_point(st.pos):
 			continue
+		var sg: Texture2D = ART.tex("stations/%s_glow" % ("smelter" if st.id == "smelt" else st.id))
+		if sg != null:
+			draw_texture_rect(sg, Rect2(st.pos - Vector2(150, 150), Vector2(300, 300)), false, Color(1, 1, 1, 0.8 + 0.2 * sin(t * 1.5)))
 		if st.id == "hold":
 			halo(st.pos, 110, D.AMBER, 0.55 + 0.1 * sin(t * 2))
 			halo(st.pos, 40, Color("fff1cf"), 0.8)
@@ -62,6 +67,14 @@ func _draw() -> void:
 	for r in g.rocks:
 		if not view.has_point(r.pos):
 			continue
+		var vg_tex: Texture2D = ART.tex("rocks/%s_glow" % r.t)
+		if vg_tex != null and r.scanned and r.has("geo"):
+			draw_set_transform(r.pos, r.ang)
+			var cc = PackedColorArray()
+			cc.resize(r.geo.tri.size())
+			cc.fill(Color(1, 1, 1, 0.75 + 0.25 * sin(t * 2 + r.ph)))
+			RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), g.drawer._seq(r.geo.tri.size()), r.geo.tri, cc, r.geo.uvs, PackedInt32Array(), PackedFloat32Array(), vg_tex.get_rid())
+			draw_set_transform(Vector2.ZERO, 0)
 		for p in r.spots:
 			var show: bool = r.scanned or (p.k == "vg" and r.comp.vg > 0.2 and sin(t * 3 + p.a * 5) > 0.85)
 			if show and p.k != "fe":

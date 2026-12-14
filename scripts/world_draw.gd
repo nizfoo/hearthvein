@@ -7,11 +7,17 @@ var stars = []
 var nebulae = []
 var soft: Texture2D
 const SHIP = preload("res://scripts/ship_art.gd")
+const ART = preload("res://scripts/art.gd")
+var hold_runes: PackedVector2Array
+var smelt_runes: PackedVector2Array
 
 func _ready() -> void:
 	soft = preload("res://scripts/glow_draw.gd").make_dot(256)
 	for i in 160:
 		stars.append({"p": Vector2(randf() * 2000, randf() * 2000), "s": randf_range(0.6, 1.8), "par": randf_range(0.15, 0.6), "a": randf_range(0.25, 0.8)})
+	hold_runes = ART.rune_ring(79.0, 26, 4.2, 7)
+	smelt_runes = ART.rune_ring(50.0, 16, 4.0, 19)
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	nebulae = [
 		{"p": Vector2(0.85, 0.15), "r": 360.0, "c": Color("1b6f86")},
 		{"p": Vector2(0.1, 0.85), "r": 320.0, "c": Color("5a2a9e")},
@@ -75,6 +81,143 @@ func _bake_stars() -> void:
 		star_layers.append(L)
 
 const NEB_M := 60.0
+var layout_seed = 1
+var ruin_vp: SubViewport
+var ruin_painter
+var ruin_tex: Texture2D
+var ruin_size = Vector2.ZERO
+var ruin_seed = -1
+
+## Each sector gets its own distant ruins; called from launch().
+func reseed(n: int) -> void:
+	layout_seed = n
+
+## Ruins are drawn once into an off-screen viewport at reduced resolution (soft, cheap), then shown as one texture.
+func _bake_ruins() -> void:
+	ruin_size = Vector2(g.W, g.H)
+	ruin_seed = layout_seed
+	if ruin_vp == null:
+		ruin_vp = SubViewport.new()
+		ruin_vp.transparent_bg = false
+		ruin_vp.disable_3d = true
+		ruin_painter = RuinPainter.new()
+		ruin_vp.add_child(ruin_painter)
+		add_child(ruin_vp)
+	var full = ruin_size + Vector2(NEB_M, NEB_M) * 2
+	ruin_vp.size = Vector2i(roundi(full.x / 1.5), roundi(full.y / 1.5))
+	ruin_painter.sz = Vector2(ruin_vp.size)
+	ruin_painter.seed_v = layout_seed
+	ruin_painter.plate = plate_art()
+	if plate_art() == null and nebulae.size() > 0:
+		if neb_tex == null or neb_size != Vector2(g.W, g.H):
+			_bake_nebulae()
+		ruin_painter.under = neb_tex
+	else:
+		ruin_painter.under = null
+	ruin_painter.queue_redraw()
+	ruin_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	ruin_tex = ruin_vp.get_texture()
+
+class RuinPainter extends Node2D:
+	const ART = preload("res://scripts/art.gd")
+	var sz = Vector2(260, 560)
+	var seed_v = 1
+	const BODY := Color(0.062, 0.066, 0.08)
+	const RIM := Color(0.42, 0.5, 0.66, 0.32)
+
+	var under: Texture2D
+
+	var plate: Texture2D
+
+	func _draw() -> void:
+		# Opaque: this is the bottom of the frame, so blending stays simple and exact.
+		draw_rect(Rect2(Vector2.ZERO, sz), Color("06070a"))
+		if plate != null:
+			draw_texture_rect(plate, Rect2(Vector2.ZERO, sz), false)
+		elif under != null:
+			draw_texture_rect(under, Rect2(Vector2.ZERO, sz), false)
+		var rng = RandomNumberGenerator.new()
+		rng.seed = seed_v * 7919 + 3
+		var painted = []
+		for i in 4:
+			var tx = ART.tex("bg/ruin_%d" % (i + 1))
+			if tx != null:
+				painted.append(tx)
+		if painted.size() > 0:
+			var tx: Texture2D = painted[rng.randi() % painted.size()]
+			var w = sz.x * rng.randf_range(0.8, 1.2)
+			draw_texture_rect(tx, Rect2(Vector2(rng.randf_range(-0.3, 0.3) * sz.x, rng.randf_range(0.0, 0.5) * sz.y), Vector2(w, w)), false)
+			return
+		var kinds = [0, 1, 2]
+		kinds.shuffle()
+		for k in kinds.slice(0, 2):
+			match k:
+				0: _ring(rng)
+				1: _fleet(rng)
+				2: _world(rng)
+
+	func _light(p: Vector2, col: Color) -> void:
+		draw_circle(p, 2.2, Color(col.r, col.g, col.b, 0.12))
+		draw_circle(p, 0.9, Color(col.r, col.g, col.b, 0.85))
+
+	## A colossal broken ring, seen edge-on from very far away.
+	func _ring(rng) -> void:
+		var c = Vector2(rng.randf_range(0.2, 0.8) * sz.x, rng.randf_range(0.1, 0.45) * sz.y)
+		var R = sz.x * rng.randf_range(0.45, 0.7)
+		var w = sz.x * 0.03
+		var squash = rng.randf_range(0.3, 0.55)
+		draw_set_transform(c, rng.randf_range(-0.4, 0.4), Vector2(1, squash))
+		var a = rng.randf() * TAU
+		for i in 7:
+			var span = rng.randf_range(0.45, 0.85)
+			draw_arc(Vector2.ZERO, R, a, a + span, 40, BODY, w)
+			draw_arc(Vector2.ZERO, R - w * 0.5, a, a + span, 40, RIM, 1.2)
+			for j in 3:
+				if rng.randf() < 0.6:
+					var la = a + rng.randf() * span
+					_light(Vector2.from_angle(la) * R, Color("ffab2e") if rng.randf() < 0.6 else Color("4dffb5"))
+			a += span + rng.randf_range(0.12, 0.35)
+			# a broken-off chunk drifting in the gap
+			var ca = a - rng.randf_range(0.05, 0.1)
+			draw_rect(Rect2(Vector2.from_angle(ca) * (R + rng.randf_range(-w, w)) - Vector2(w, w) * 0.4, Vector2(w, w) * 0.8), BODY)
+		draw_set_transform(Vector2.ZERO, 0)
+
+	## A fleet of stepped monolith ships frozen in formation.
+	func _fleet(rng) -> void:
+		var c = Vector2(rng.randf_range(0.15, 0.85) * sz.x, rng.randf_range(0.2, 0.8) * sz.y)
+		var ang = rng.randf_range(-0.6, 0.6)
+		var n = rng.randi_range(3, 5)
+		for i in n:
+			var p = c + Vector2(rng.randf_range(-0.2, 0.2) * sz.x, rng.randf_range(-0.1, 0.1) * sz.y)
+			var L = sz.x * rng.randf_range(0.04, 0.08)
+			var H = L * 0.32
+			draw_set_transform(p, ang)
+			for tier in 3:
+				var f = 1.0 - tier * 0.28
+				draw_rect(Rect2(Vector2(-L * f / 2, -H * f / 2), Vector2(L * f, H * f)), BODY.lightened(tier * 0.03))
+			draw_line(Vector2(-L * 0.45, -H / 2), Vector2(L * 0.45, -H / 2), RIM, 1.0)
+			draw_line(Vector2(-L * 0.3, 0), Vector2(L * 0.3, 0), Color(0.3, 1.0, 0.71, 0.18), 0.8)
+			_light(Vector2(-L / 2, 0), Color("ffab2e"))
+		draw_set_transform(Vector2.ZERO, 0)
+
+	## A dead forge-world at the edge of the screen, its crust split by old fire.
+	func _world(rng) -> void:
+		var left = rng.randf() < 0.5
+		var R = sz.x * rng.randf_range(0.28, 0.42)
+		var c = Vector2(-R * 0.3 if left else sz.x + R * 0.3, rng.randf_range(0.6, 0.95) * sz.y)
+		draw_circle(c, R, Color(0.032, 0.033, 0.042))
+		draw_arc(c, R - 1.5, PI * 1.05, PI * 1.6, 64, Color(0.45, 0.55, 0.72, 0.4), 2.5)
+		for i in 6:
+			var a = rng.randf() * TAU
+			var p = c + Vector2.from_angle(a) * R * rng.randf_range(0.2, 0.85)
+			var pts = PackedVector2Array([p])
+			for j in 4:
+				p += Vector2.from_angle(a + rng.randf_range(-1.2, 1.2)) * R * 0.08
+				if p.distance_to(c) > R * 0.95:
+					break
+				pts.append(p)
+			if pts.size() > 1:
+				draw_polyline(pts, Color(1.0, 0.55, 0.2, 0.28), 1.2)
 var neb_tex: ImageTexture
 var neb_size = Vector2.ZERO
 
@@ -100,12 +243,15 @@ func _bake_nebulae() -> void:
 				img.set_pixel(i, j, Color(acc.r / acc.a, acc.g / acc.a, acc.b / acc.a, acc.a))
 	neb_tex = ImageTexture.create_from_image(img)
 
+func plate_art() -> Texture2D:
+	return ART.tex("bg/nebula_%d" % (1 + layout_seed % 3)) if ART.tex("bg/nebula_1") != null else null
+
+## Background, back to front: painted plate (if any), the baked nebula + ruins texture, then the star layers.
 func _backdrop(tl: Vector2, cpos: Vector2) -> void:
-	if nebulae.size() > 0:
-		if neb_tex == null or neb_size != Vector2(g.W, g.H):
-			_bake_nebulae()
-		var shift = (-cpos * 0.02).clamp(Vector2(-NEB_M, -NEB_M), Vector2(NEB_M, NEB_M))
-		draw_texture_rect(neb_tex, Rect2(tl - Vector2(NEB_M, NEB_M) + shift, neb_size + Vector2(NEB_M, NEB_M) * 2), false)
+	if ruin_tex == null or ruin_size != Vector2(g.W, g.H) or ruin_seed != layout_seed:
+		_bake_ruins()
+	var rs = (-cpos * 0.015).clamp(Vector2(-NEB_M, -NEB_M), Vector2(NEB_M, NEB_M))
+	draw_texture_rect(ruin_tex, Rect2(tl - Vector2(NEB_M, NEB_M) + rs, ruin_size + Vector2(NEB_M, NEB_M) * 2), false)
 	# stars: three parallax layers baked once, each drawn as a 2x2 tile with a transform. No per-star work per frame.
 	if star_layers.is_empty() or star_size != Vector2(g.W, g.H):
 		_bake_stars()
@@ -116,12 +262,20 @@ func _backdrop(tl: Vector2, cpos: Vector2) -> void:
 				draw_set_transform(tl + off + Vector2(tx * g.W, ty * g.H), 0)
 				draw_multiline_colors(L.pts, L.cols, L.w)
 	draw_set_transform(Vector2.ZERO, 0)
-
 # ---------------------------------------------------------------- stations
 func _station(st: Dictionary) -> void:
 	var t: float = g.t_now
 	draw_set_transform(st.pos, 0)
-	if st.id == "hold":
+	var art: Texture2D = ART.tex("stations/" + ("smelter" if st.id == "smelt" else st.id))
+	if art != null:
+		_soft(Vector2.ZERO, 230, st.col, 0.16)
+		draw_texture_rect(art, Rect2(-150, -150, 300, 300), false)
+		var ring: Texture2D = ART.tex("stations/%s_ring" % ("smelter" if st.id == "smelt" else st.id))
+		if ring != null:
+			draw_set_transform(st.pos, t * D.SPIN)
+			draw_texture_rect(ring, Rect2(-150, -150, 300, 300), false)
+			draw_set_transform(st.pos, 0)
+	elif st.id == "hold":
 		_soft(Vector2.ZERO, 230, Color(1.0, 0.62, 0.2), 0.16)
 		for i in 6:
 			var a = i * 1.047 + t * D.SPIN
@@ -134,8 +288,14 @@ func _station(st: Dictionary) -> void:
 		for i in 12:
 			var a = i * 0.5236 + 0.26
 			draw_rect(Rect2(Vector2.from_angle(a) * 76 - Vector2(3, 2), Vector2(6, 4)), D.glow(D.AMBER, 1.6))
+		# rune band between the hall walls, turning against the arms
+		draw_set_transform(st.pos, -t * 0.12)
+		draw_arc(Vector2.ZERO, 79, 0, TAU, 72, Color(0.08, 0.07, 0.05), 13.0)
+		draw_multiline(hold_runes, D.glow(D.MINT, 1.3, 0.55 + 0.25 * sin(t * 1.3)), 1.3)
+		draw_set_transform(st.pos, 0)
 		_soft(Vector2.ZERO, 60, Color(1.0, 0.62, 0.2), 0.8)
 		_soft(Vector2.ZERO, 26 + 2 * sin(t * 2), Color("fff1cf"), 1.0)
+		_core_rings(t, D.AMBER, 34.0)
 	else:
 		_soft(Vector2.ZERO, 210, Color(1.0, 0.24, 0.18), 0.16)
 		for i in 6:
@@ -148,8 +308,12 @@ func _station(st: Dictionary) -> void:
 		for i in 3:
 			var a = i * 2.094 + 1.05 + t * D.SPIN
 			draw_rect(Rect2(Vector2.from_angle(a) * 38 - Vector2(7, 7), Vector2(14, 14)), Color("1d130f"))
+		draw_set_transform(st.pos, t * 0.2)
+		draw_multiline(smelt_runes, D.glow(D.AMBER, 1.4, 0.5 + 0.3 * sin(t * 2.1)), 1.2)
+		draw_set_transform(st.pos, 0)
 		_soft(Vector2.ZERO, 48, Color(1.0, 0.32, 0.15), 0.85)
 		_soft(Vector2.ZERO, 24 + 3 * sin(t * 3), Color("ffd0a0"), 1.0)
+		_core_rings(t, Color("ff6a3c"), 30.0)
 	# docking ports
 	for i in 3:
 		var a: float = g.port_ang(i)
@@ -169,6 +333,15 @@ func _station(st: Dictionary) -> void:
 		_text_c(Vector2.from_angle(a) * (D.PORT_R + 48) + Vector2(0, 4), "ABC"[i], 12, D.BRASS)
 	_text_c(Vector2(0, -150), st.n, 14, st.col)
 	draw_set_transform(Vector2.ZERO, 0)
+
+## Thin broken rings hovering around a hearth-core, never touching it: the "impossibly advanced" note.
+func _core_rings(t: float, col: Color, r0: float) -> void:
+	for k in 2:
+		var r = r0 + k * 7.0
+		var rot = t * (0.6 if k == 0 else -0.4)
+		for i in 3:
+			var a = rot + i * TAU / 3
+			draw_arc(Vector2.ZERO, r, a, a + 1.6, 18, D.glow(col, 1.2, 0.55 - 0.15 * k), 1.2)
 
 # ---------------------------------------------------------------- rocks
 const BASE := {"lu": Color("1b2a34"), "th": Color("2c1b27"), "ri": Color("62788a")}
@@ -215,9 +388,27 @@ func _rock_geo(r: Dictionary) -> Dictionary:
 			extra.append_array([Vector2.ZERO, pts[i]])
 	var inset = _close(_inset(pts, Vector2.ZERO, 0.72)) if r.t == "ri" else PackedVector2Array()
 	var spots = []
+	var seams = PackedVector2Array()
+	var seam_cols = PackedColorArray()
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash(r.home)
 	for p in r.spots:
-		spots.append({"pos": Vector2.from_angle(p.a) * r.r * p.d, "s": p.s, "col": D.glow(D.ORE[p.k].col, 1.8 if p.k != "fe" else 1.1), "vg": p.k == "vg", "ph": p.a * 5})
-	r["geo"] = {"rr": r.r, "n": n, "pts": pts, "tri": tri, "fc": fc, "nrm": nrm, "outline": _close(pts), "extra": extra, "inset": inset, "spots": spots,
+		var sp = Vector2.from_angle(p.a) * r.r * p.d
+		var col = D.glow(D.ORE[p.k].col, 1.8 if p.k != "fe" else 1.1)
+		spots.append({"pos": sp, "s": p.s * 0.8, "col": col, "vg": p.k == "vg", "ph": p.a * 5})
+		# kintsugi seam: a jagged crack of ore-light running from the spot toward the core
+		if p.k != "fe":
+			var q = sp
+			for j in 3:
+				var nq = q.lerp(Vector2.ZERO, 0.35) + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * r.r * 0.12
+				seams.append_array([q, nq])
+				seam_cols.append(Color(col.r, col.g, col.b, 0.85 - j * 0.25))
+				q = nq
+	var uvs = PackedVector2Array()
+	var uo = Vector2(rng.randf(), rng.randf())
+	for v in tri:
+		uvs.append(v / 256.0 + uo)
+	r["geo"] = {"rr": r.r, "n": n, "pts": pts, "tri": tri, "fc": fc, "nrm": nrm, "seams": seams, "seam_cols": seam_cols, "uvs": uvs, "outline": _close(pts), "extra": extra, "inset": inset, "spots": spots,
 		"crack": PackedVector2Array([Vector2(-0.5, -0.2) * r.r, Vector2(-0.05, 0.15) * r.r, Vector2(0.35, -0.35) * r.r]),
 		"crack2": PackedVector2Array([Vector2(-0.05, 0.15) * r.r, Vector2(0, 0.6) * r.r])}
 	return r.geo
@@ -229,7 +420,26 @@ func _rock(r: Dictionary) -> void:
 		jit = Vector2(randf_range(-2.5, 2.5), randf_range(-2.5, 2.5))
 	draw_set_transform(r.pos + jit, r.ang)
 	var n: int = G.n
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _seq(n * 3), G.tri, G.fc)
+	# Facets lit from the upper left; the centre vertex is a touch brighter so each rock reads as a dome.
+	var amb_dir = Vector2(-0.7, -0.7).rotated(-r.ang)
+	var surf: Texture2D = ART.tex("rocks/" + r.t)
+	var base: Color = Color(0.85, 0.85, 0.85) if surf != null else BASE.get(r.t, Color("2e2821"))
+	var cols = PackedColorArray()
+	cols.resize(n * 3)
+	var mid = base * 0.95
+	mid.a = 1.0
+	for i in n:
+		var nm: Vector2 = G.nrm[i]
+		var k = clampf(0.5 + 0.55 * nm.dot(amb_dir), 0.22, 1.12) * (0.85 + 0.15 * r.shade[i])
+		var c = base * k
+		c.a = 1.0
+		cols[i * 3] = mid
+		cols[i * 3 + 1] = c
+		cols[i * 3 + 2] = c
+	if surf != null:
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _seq(n * 3), G.tri, cols, G.uvs, PackedInt32Array(), PackedFloat32Array(), surf.get_rid())
+	else:
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _seq(n * 3), G.tri, cols)
 	if r.t == "lu":
 		draw_multiline(G.extra, Color(0.37, 0.9, 1.0, 0.25), 1.2)
 	elif r.t == "ri":
@@ -240,7 +450,6 @@ func _rock(r: Dictionary) -> void:
 			draw_arc(Vector2.ZERO, r.r * f * (0.9 + 0.15 * k), 0, TAU, 24, Color(1, 0.31, 0.64, 0.15 + 0.35 * k), 1.5)
 	draw_polyline(G.outline, RIM.get(r.t, Color("4a4036")), 2.5)
 	# rim light: cool ambient from the upper left, hot amber where the laser falls. Directions go into rock space.
-	var amb_dir = Vector2(-0.7, -0.7).rotated(-r.ang)
 	var lit: bool = g.laser_on and g.target == r
 	var ship_dir: Vector2 = (g.ship.pos - r.pos).normalized().rotated(-r.ang)
 	var pts: PackedVector2Array = G.pts
@@ -266,6 +475,8 @@ func _rock(r: Dictionary) -> void:
 	if lit_pts.size() > 0:
 		draw_multiline_colors(lit_pts, lit_cols, 2.0)
 	# veins (Voidglass glints through even unscanned)
+	if r.scanned and G.seams.size() > 0:
+		draw_multiline_colors(G.seams, G.seam_cols, 1.3)
 	if r.scanned or r.comp.get("vg", 0.0) > 0.2:
 		for sp in G.spots:
 			if r.scanned or (sp.vg and sin(g.t_now * 3 + sp.ph) > 0.85):

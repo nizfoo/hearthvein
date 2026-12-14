@@ -1,4 +1,5 @@
 extends RefCounted
+const ART = preload("res://scripts/art.gd")
 ## The player's ship, built from modules. Every upgrade line changes the silhouette.
 ## Local space: nose points along +x, about 70 units long before scaling.
 ##
@@ -93,16 +94,23 @@ static func draw(ci: CanvasItem, up: Dictionary, liv: Color, st: Dictionary) -> 
 		if st.get("scraping", false):
 			ci.draw_arc(dc, disc_r + 0.5, 0, TAU, 16, D.glow(Color("ff7a1e"), 1.6), 1.5)
 
-	# --- hull core
+	# --- hull core (painted hull replaces the coded one when art/ship/hull.png exists)
+	var hull_art: Texture2D = ART.tex("ship/hull")
 	var hull = [Vector2(24, -10), Vector2(30, -5), Vector2(30, 5), Vector2(24, 10), Vector2(4, 14), Vector2(-18, 14), Vector2(-26, 8), Vector2(-26, -8), Vector2(-18, -14), Vector2(4, -14)]
-	_poly(ci, hull, METAL)
-	_poly(ci, [Vector2(24, -10), Vector2(30, -5), Vector2(30, 5), Vector2(24, 10), Vector2(18, 6), Vector2(18, -6)], plate_hi)
-	_poly(ci, [Vector2(-18, -14), Vector2(-12, -14), Vector2(-12, 14), Vector2(-18, 14)], liv.darkened(0.15))
-	ci.draw_line(Vector2(4, -14), Vector2(4, 14), DARK, 1.2)
-	ci.draw_line(Vector2(-12, -14), Vector2(-12, 14), DARK, 1.0)
-	ci.draw_line(Vector2(4, -7), Vector2(18, -6), DARK, 1.0)
-	ci.draw_line(Vector2(4, 7), Vector2(18, 6), DARK, 1.0)
-	_outline(ci, hull, liv, 1.4)
+	if hull_art != null:
+		ci.draw_texture_rect(hull_art, Rect2(-32, -24, 64, 48), false)
+		var hg: Texture2D = ART.tex("ship/hull_glow")
+		if hg != null:
+			ci.draw_texture_rect(hg, Rect2(-32, -24, 64, 48), false)
+	else:
+		_poly(ci, hull, METAL)
+		_poly(ci, [Vector2(24, -10), Vector2(30, -5), Vector2(30, 5), Vector2(24, 10), Vector2(18, 6), Vector2(18, -6)], plate_hi)
+		_poly(ci, [Vector2(-18, -14), Vector2(-12, -14), Vector2(-12, 14), Vector2(-18, 14)], liv.darkened(0.15))
+		ci.draw_line(Vector2(4, -14), Vector2(4, 14), DARK, 1.2)
+		ci.draw_line(Vector2(-12, -14), Vector2(-12, 14), DARK, 1.0)
+		ci.draw_line(Vector2(4, -7), Vector2(18, -6), DARK, 1.0)
+		ci.draw_line(Vector2(4, 7), Vector2(18, 6), DARK, 1.0)
+		_outline(ci, hull, liv, 1.4)
 
 	# --- hull plating
 	if lv_hull >= 1:

@@ -1068,6 +1068,7 @@ func launch() -> void:
 	ward_used = false
 	subl_told = false
 	min_h = 1.0
+	drawer.reseed(S.d.runs + 1)
 	gen_sector()
 	gen_wrecks()
 	s_heat = 0
