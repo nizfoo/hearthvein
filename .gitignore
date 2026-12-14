@@ -1,4 +1,5 @@
 # Godot 4
 .godot/
 build/
+.pages/
 *.tmp

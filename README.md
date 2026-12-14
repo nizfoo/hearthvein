@@ -7,7 +7,7 @@ Built with Godot 4.8 (Compatibility renderer so it runs in browsers; glow is dra
 ## Play
 In a browser, on phone or PC: https://nizfoo.github.io/hearthvein/
 
-Every push to `main` runs the smoke test, exports the web build and publishes it there (`.github/workflows/web.yml`).
+The site is served from the `gh-pages` branch, which holds the exported web build. To update it, export the "Web" preset to `build/web/` and commit that folder's contents to `gh-pages`.
 
 ## Run it locally
 Open Godot, choose Import, select this folder's `project.godot`, then press F5.
