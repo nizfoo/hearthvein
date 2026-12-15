@@ -39,7 +39,11 @@ func load_save() -> void:
 				d[k][kk] = j[k][kk]
 		else:
 			d[k] = j[k]
-	# JSON brings numbers back as floats; counters are ints.
+	# JSON brings numbers back as floats; every field the defaults hold as an int comes back as an int.
+	var base = defaults()
+	for k in base:
+		if typeof(base[k]) == TYPE_INT and typeof(d.get(k)) == TYPE_FLOAT:
+			d[k] = int(d[k])
 	for kk in d.drill_paid:
 		d.drill_paid[kk] = int(d.drill_paid[kk])
 	d.drill = int(d.drill)

@@ -1271,7 +1271,7 @@ func launch() -> void:
 	S.persist()
 	fx.reset()
 	var lines = ["Fresh sector charted. Richer rock lies farther out.", "The Ancestors favour the patient miner.", "Mind the stress band, prospector.", "Sector mapped. Voidglass reads strongest at the fringe."]
-	core("Systems online. Tap an asteroid to mine it or a wreck to salvage it, slide power to cut. Line up with a docking port and its tractor beam pulls you in." if S.d.runs == 1 else lines[S.d.runs % 4])
+	core("Systems online. Tap an asteroid to mine it or a wreck to salvage it, slide power to cut. Line up with a docking port and its tractor beam pulls you in." if int(S.d.runs) == 1 else lines[int(S.d.runs) % 4])
 	_gen_hazards()
 	if biome != "hearth":
 		core("%s. %s" % [D.BIOMES[biome].n, D.BIOMES[biome].d])
