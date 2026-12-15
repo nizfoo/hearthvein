@@ -182,13 +182,46 @@ func _draw() -> void:
 		_txt(Vector2(19, 189 + i * 15), t, 11, ink8)
 		i += 1
 
+	# ---- resource tracker: the strip right of the minimap, clear of messages and station labels
+	if g.tut < 0 and S.d.track.size() > 0:
+		var x0 = mm.end.x + 10
+		var y = mm.position.y + 2
+		var ybot = mm.end.y + 4
+		var goals = g.track_goals()
+		draw_rect(Rect2(x0 - 4, y - 2, W - 90 - x0 + 4, ybot - y + 2), Color(0.02, 0.02, 0.03, 0.55))
+		for gi in goals.size():
+			var gl = goals[gi]
+			if y > ybot - 12:
+				_txt(Vector2(x0, ybot - 2), "+%d more on the Ship tab" % (goals.size() - gi), 10, ink8)
+				break
+			_txt(Vector2(x0, y + 9), gl.name, 11, D.MINT if gl.ready else D.BRASS, 0, D.font_head)
+			y += 13
+			if gl.ready:
+				_txt(Vector2(x0 + 4, y + 8), "Ready to build", 10, D.MINT)
+				y += 12
+			else:
+				var shown = 0
+				var short = gl.lines.filter(func(l): return l.have < l.need)
+				for ln in short:
+					if shown >= 3 or y > ybot - 10:
+						_txt(Vector2(x0 + 4, y + 8), "+%d more" % (short.size() - shown), 10, ink8)
+						y += 12
+						break
+					var nm: String = "Credits" if ln.k == "cr" else D.MAT[ln.k].n
+					if ln.k != "cr":
+						draw_rect(Rect2(x0 + 2, y + 2, 6, 6), D.MAT[ln.k].col)
+					_txt(Vector2(x0 + 12, y + 8), "%s %d/%d%s" % [nm, mini(ln.have, ln.need), ln.need, (" +%d smelting" % ln.smelt) if ln.smelt > 0 else ""], 10, ink8)
+					y += 12
+					shown += 1
+			y += 3
+
 	# ---- station arrows
 	var used = []
 	for st in D.STA:
 		var sp: Vector2 = st.pos - cpos + Vector2(W, H) / 2
 		if sp.x < 0 or sp.x > W or sp.y < 0 or sp.y > H:
 			var a = (sp - Vector2(W, H) / 2).angle()
-			var e = Vector2(clampf(W / 2 + cos(a) * W, 60, W - 100), clampf(H / 2 + sin(a) * H, 150, H - 140))
+			var e = Vector2(clampf(W / 2 + cos(a) * W, 60, W - 100), clampf(H / 2 + sin(a) * H, 190 if S.d.track.size() > 0 else 150, H - 140))
 			for u in used:
 				if u.distance_to(e) < 44:
 					e.y += 48

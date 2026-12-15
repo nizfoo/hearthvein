@@ -640,6 +640,7 @@ func update(dt: float) -> void:
 		ship.a = ship.vel.angle()
 
 	_hazards(dt)
+	_track_tick(dt)
 	_chunks(dt)
 	_sublimate(dt)
 	_tutorial(dt)
@@ -924,6 +925,99 @@ func _salvage(dt: float, full: bool) -> void:
 		s_heat = maxf(0.0, s_heat - 30 * (1 + 0.3 * lvs) * dt * (0.5 if hz == "cold" else 1.0))
 	s_lock = maxf(0.0, s_lock - dt)
 
+# ------------------------------------------------------------------ resource tracker
+## Up to three goals the player pins: an upgrade's next level ("up:<id>") or the drill's current stage ("drill").
+const TRACK_MAX := 3
+var track_raw = {}       # raw ore keys that feed something still short, for markers on scanned asteroids
+var track_ready = {}     # goals already announced as ready this session
+var track_t = 0.0
+
+func is_tracked(key: String) -> bool:
+	return key in S.d.track
+
+func toggle_track(key: String) -> String:
+	if key in S.d.track:
+		S.d.track.erase(key)
+		return "Stopped tracking."
+	if S.d.track.size() >= TRACK_MAX:
+		return "You can track up to %d goals. Untrack one first." % TRACK_MAX
+	S.d.track.append(key)
+	return "Tracking. Its needs show in flight, and asteroids carrying what you need are marked once scanned."
+
+## What you can spend of a material now: stores plus hold.
+func have_mat(k: String) -> int:
+	return int(S.d.stores.get(k, 0)) + int(cargo.get(k, 0))
+
+## Ingots still cooking at Emberdeep: coming, but not spendable until collected.
+func smelting_mat(k: String) -> int:
+	var n = 0
+	for j in S.d.jobs:
+		n += int(j.out.get(k, 0))
+	return n
+
+## Live goals with what each still needs. Finished or maxed goals drop off the list.
+func track_goals() -> Array:
+	var out = []
+	var keep = []
+	for key in S.d.track:
+		var name = ""
+		var cost = {}
+		if key == "drill":
+			var st: int = int(S.d.drill)
+			if st >= D.DRILL.size():
+				continue
+			name = "Drill · %s" % D.DRILL[st].n
+			for k in D.DRILL[st].c:
+				cost[k] = maxi(0, int(D.DRILL[st].c[k]) - int(S.d.drill_paid.get(k, 0)))
+		else:
+			var id = key.substr(3)
+			var u = null
+			for uu in D.UPS:
+				if uu.id == id:
+					u = uu
+			if u == null or S.up(id) >= u.c.size():
+				continue
+			name = "%s · level %d" % [u.n, S.up(id) + 1]
+			cost = u.c[S.up(id)]
+		keep.append(key)
+		var lines = []
+		var ready = true
+		for k in cost:
+			var need: int = int(cost[k])
+			if need <= 0:
+				continue
+			var have: int = int(S.d.credits) if k == "cr" else have_mat(k)
+			lines.append({"k": k, "need": need, "have": have, "smelt": 0 if k == "cr" else smelting_mat(k)})
+			if have < need:
+				ready = false
+		out.append({"key": key, "name": name, "lines": lines, "ready": ready})
+	if keep.size() != S.d.track.size():
+		S.d.track = keep
+	return out
+
+func _track_tick(dt: float) -> void:
+	track_t -= dt
+	if track_t > 0:
+		return
+	track_t = 0.5
+	track_raw = {}
+	for gl in track_goals():
+		if gl.ready:
+			if not track_ready.has(gl.key) and not docked:
+				track_ready[gl.key] = true
+				core("Tracked goal ready: %s. You have everything; build it at the Hold." % gl.name)
+				A.play("scan_done", -4.0, 1.2)
+			continue
+		track_ready.erase(gl.key)
+		for ln in gl.lines:
+			if ln.k == "cr" or ln.have + ln.smelt >= ln.need:
+				continue
+			if ln.k in D.OREK:
+				track_raw[ln.k] = true
+			for raw in D.REFOF:
+				if D.REFOF[raw] == ln.k and raw in D.OREK:
+					track_raw[raw] = true
+
 # ------------------------------------------------------------------ biomes and hazards
 var biome = "hearth"
 var hz = ""
@@ -1087,7 +1181,7 @@ func _chunks(dt: float) -> void:
 				var gcount = mini(S.cap() - cargo_used(), c.n)
 				cargo[c.t] += gcount
 				c.n -= gcount
-				floats.append({"pos": c.pos + Vector2(0, -10), "t": "+%d %s" % [gcount, D.MAT[c.t].n], "l": 1.0})
+				floats.append({"pos": c.pos + Vector2(0, -10), "t": "+%d %s%s" % [gcount, D.MAT[c.t].n, "  · tracked" if track_raw.has(c.t) else ""], "l": 1.0})
 				fx.pickup(c.pos, D.MAT[c.t].col)
 				buzz(8)
 				A.play("pickup", -6.0, {"fe": 0.8, "co": 1.0, "vg": 1.26, "lu": 1.4, "th": 1.12, "ri": 1.5, "sc": 0.7, "cp": 1.12}.get(c.t, 1.0) * randf_range(0.97, 1.03))

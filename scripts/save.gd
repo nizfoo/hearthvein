@@ -18,6 +18,7 @@ func defaults() -> Dictionary:
 		"cos": {"liv": "base", "trl": "base"},
 		"spec": {},
 		"drill": 0, "drill_paid": {}, "biome": "hearth",
+		"track": [],
 	}
 
 func _ready() -> void:

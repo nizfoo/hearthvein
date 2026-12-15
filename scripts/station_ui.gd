@@ -543,7 +543,10 @@ func _drill() -> void:
 				var nm: String = "Credits" if k == "cr" else D.MAT[k].n
 				_lbl(v, "%s: %d / %d%s" % [nm, have, need, "" if have >= need else "  (you have %d)" % stock], 14, D.MINT if have >= need else (D.INK if stock > 0 else Color("ef8a75")))
 			_bar(v, got / tot, D.AMBER)
-			_btn(v, "Contribute what I have", _contribute, _can_contribute())
+			var br = _row(v, 6)
+			var cb = _btn(br, "Contribute what I have", _contribute, _can_contribute())
+			cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_track_btn(br, "drill")
 	if st >= D.DRILL.size():
 		_note("The drill has fired. Its light runs down into the deep, and the guilds sing your clan's name.", D.VIOLET)
 
@@ -637,6 +640,9 @@ func _market() -> void:
 		r.add_child(info)
 		_lbl(info, "%s: %d" % [D.MAT[k].n, S.d.stores[k]], 15)
 		_lbl(info, "%d cr each%s" % [D.MAT[k].price, (" · %d loaded" % g.cargo[k]) if (k in D.RAW and g.cargo[k] > 0) else ""], 13, D.DIM)
+		var tn = _tracked_short(k)
+		if tn > 0:
+			_lbl(info, "Tracked goals need %d. Think before selling." % tn, 13, D.MINT)
 		var bt = _row(v, 6)
 		var have: int = S.d.stores[k]
 		if k in D.RAW:
@@ -652,6 +658,7 @@ func _market() -> void:
 var preview_flash = false
 
 func _ship_tab() -> void:
+	_tracking_summary()
 	var pv = preload("res://scripts/ship_preview.gd").new()
 	box.add_child(pv)
 	if preview_flash:
@@ -681,13 +688,59 @@ func _ship_tab() -> void:
 			var c: Dictionary = u.c[l]
 			_lbl(v, _cost_txt(c), 13, D.MINT if g.can_buy(c) else Color("ef8a75"))
 			var uid: String = u.id
-			_btn(v, "Install level %d" % (l + 1), func(): _buy(uid), g.can_buy(c))
+			var br = _row(v, 6)
+			var ib = _btn(br, "Install level %d" % (l + 1), func(): _buy(uid), g.can_buy(c))
+			ib.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_track_btn(br, "up:" + uid)
 		else:
 			_lbl(v, "Fully upgraded", 14, D.MINT)
 	_section("Livery")
 	_chips("liv", D.LIV)
 	_section("Engine trail")
 	_chips("trl", D.TRL)
+
+## Track / Tracking toggle for an upgrade level or the drill stage.
+func _track_btn(parent: Node, key: String) -> void:
+	var on: bool = g.is_tracked(key)
+	var b = _btn(parent, "Tracking" if on else "Track", func(): _done(g.toggle_track(key)), true, not on, true)
+	b.custom_minimum_size.x = 96
+	if on:
+		b.add_theme_color_override("font_color", D.VOID)
+
+## What every pinned goal still needs, with progress bars. Shown at the top of the Ship tab.
+func _tracking_summary() -> void:
+	var goals = g.track_goals()
+	if goals.is_empty():
+		_note("Tap Track on an upgrade (or the current drill stage) to pin it. What it still needs then shows while you fly.", D.MINT)
+		return
+	_section("Tracking")
+	for gl in goals:
+		var v = _card(box, D.MINT if gl.ready else D.BRASS)
+		var r = _row(v)
+		var tl = _lbl(r, gl.name, 18, D.INK, true)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var key: String = gl.key
+		_btn(r, "Untrack", func(): _done(g.toggle_track(key)), true, true, true)
+		var tot = 0.0
+		var got = 0.0
+		for ln in gl.lines:
+			# every material weighs the same, so 400 credits can't drown out 8 ore
+			tot += 1.0
+			got += minf(1.0, float(ln.have) / ln.need)
+			var nm: String = "Credits" if ln.k == "cr" else D.MAT[ln.k].n
+			_lbl(v, "%s: %d / %d%s" % [nm, mini(ln.have, ln.need), ln.need, ("  (+%d smelting at Emberdeep)" % ln.smelt) if ln.smelt > 0 else ""], 14, D.MINT if ln.have >= ln.need else D.INK)
+		_bar(v, got / maxf(1.0, tot), D.MINT if gl.ready else D.AMBER)
+		if gl.ready:
+			_lbl(v, "Everything is in hand. Build it below." if key != "drill" else "Everything is in hand. Contribute on the Drill tab.", 13, D.MINT)
+
+## How many of a material your pinned goals still need beyond what you hold (0 if none).
+func _tracked_short(k: String) -> int:
+	var short = 0
+	for gl in g.track_goals():
+		for ln in gl.lines:
+			if ln.k == k:
+				short = maxi(short, ln.need)
+	return short
 
 func _cost_txt(c: Dictionary) -> String:
 	var parts = ["%d cr" % c.get("cr", 0)]

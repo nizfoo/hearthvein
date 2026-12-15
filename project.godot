@@ -20,6 +20,10 @@ D="*res://scripts/data.gd"
 S="*res://scripts/save.gd"
 A="*res://scripts/audio.gd"
 
+[debug]
+
+file_logging/enable_file_logging.pc=false
+
 [display]
 
 window/size/viewport_width=390

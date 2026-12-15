@@ -590,6 +590,15 @@ func _rock(r: Dictionary) -> void:
 		for sp in G.spots:
 			if r.scanned or (sp.vg and sin(g.t_now * 3 + sp.ph) > 0.85):
 				draw_circle(sp.pos, sp.s, sp.col)
+	draw_set_transform(Vector2.ZERO, 0)
+	# tracked: a mint diamond over scanned asteroids that carry ore a pinned goal still needs
+	if r.scanned and not g.track_raw.is_empty():
+		for k in g.track_raw:
+			if r.units.get(k, 0) > 0:
+				var p = r.pos + Vector2(0, -r.r - 14)
+				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -6), p + Vector2(5, 0), p + Vector2(0, 6), p + Vector2(-5, 0)]), D.glow(D.MINT, 1.5, 0.9))
+				break
+	draw_set_transform(r.pos + jit, r.ang)
 	# cracks glow as extraction progresses
 	if r.prog > 0:
 		var k = minf(1.0, r.prog / 90.0)
