@@ -104,6 +104,9 @@ func _draw() -> void:
 					halo(wp, 14, D.RED, 0.45 + 0.25 * sin(t * 6))
 				if p.comp and not p.got:
 					halo(wp, 12, D.MINT, 0.55)
+	if g.beam != null:
+		line_halo(g.beam.pp, g.ship.pos, Color(0.35, 0.95, 1.0), 22, 0.2 * g.beam.k)
+		halo(g.beam.pp, 40, Color(0.35, 0.95, 1.0), 0.6 * g.beam.k)
 	# hazards
 	if g.well != null and view.grow(300).has_point(g.well.pos):
 		halo(g.well.pos, 160, D.VIOLET, 0.35)

@@ -40,6 +40,8 @@ func _draw() -> void:
 	for py in g.pylons:
 		if absf(py.pos.x - cpos.x) < g.W / 2 + 320 and absf(py.pos.y - cpos.y) < g.H / 2 + 320:
 			_pylon(py)
+	if g.beam != null:
+		_tractor_beam(g.beam)
 	for wv in g.waves:
 		draw_arc(wv.o, wv.r, 0, TAU, 160, D.glow(D.ORE.th.col, 1.4, 0.55), 5.0)
 		draw_arc(wv.o, wv.r - 14, 0, TAU, 160, Color(1, 0.31, 0.64, 0.18), 18.0)
@@ -424,6 +426,23 @@ func _pylon(py: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO, 0)
 	draw_circle(py.pos + dir * 20, 4, D.glow(Color("ff5a3c"), 2.4))
 
+## The docking tractor beam: a soft cone from the port to the ship, with rings running inward.
+func _tractor_beam(b: Dictionary) -> void:
+	var t: float = g.t_now
+	var k: float = b.k
+	var pp: Vector2 = b.pp
+	var sp: Vector2 = g.ship.pos
+	var n = (sp - pp).normalized().orthogonal()
+	var col = Color(0.35, 0.95, 1.0)
+	draw_colored_polygon(PackedVector2Array([pp + n * 6, sp + n * 20, sp - n * 20, pp - n * 6]), Color(col.r, col.g, col.b, 0.1 * k))
+	draw_line(pp + n * 6, sp + n * 20, Color(col.r, col.g, col.b, 0.45 * k), 1.2)
+	draw_line(pp - n * 6, sp - n * 20, Color(col.r, col.g, col.b, 0.45 * k), 1.2)
+	for i in 5:
+		var f = fposmod(t * 1.4 + i / 5.0, 1.0)
+		var p = sp.lerp(pp, f)
+		var w = lerpf(20.0, 6.0, f)
+		draw_line(p + n * w, p - n * w, D.glow(col, 1.6, k * (1.0 - f) * 0.9), 2.0)
+
 ## Thin broken rings hovering around a hearth-core, never touching it: the "impossibly advanced" note.
 func _core_rings(t: float, col: Color, r0: float) -> void:
 	for k in 2:
@@ -687,6 +706,8 @@ func _dashed_circle(c: Vector2, r: float, col: Color, w: float, segs: int) -> vo
 			draw_arc(c, r, a0, a0 + TAU / segs, 3, col, w)
 
 func _text_c(pos: Vector2, txt: String, size: int, col: Color) -> void:
+	if g.title.visible:
+		return
 	var f: Font = D.font_body
 	var wdt = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	draw_string(f, pos - Vector2(wdt / 2, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)

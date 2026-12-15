@@ -142,7 +142,7 @@ func _draw() -> void:
 			_txt(Vector2(lx + 4, gt + gh + 15), "heat", 11, Color(ink.r, ink.g, ink.b, 0.7), 1)
 			_txt(Vector2(rx + 4, gt + gh + 15), hint if hint != "" else "sweet", 11, D.AMBER if hint != "" else D.MINT, 1)
 	else:
-		var msg = "Hold full. Haul it home or to Emberdeep." if g.cargo_used() >= S.cap() else "Tap a rock to mine it, or a wreck to salvage it."
+		var msg = "Hold full. Haul it home or to Emberdeep." if g.cargo_used() >= S.cap() else "Tap an asteroid to mine it, or a wreck to salvage it."
 		_txt(Vector2(W / 2, 40), msg, 12, Color(ink.r, ink.g, ink.b, 0.7), 1)
 
 	# ---- minimap
@@ -228,8 +228,8 @@ func _draw() -> void:
 
 	# ---- docking prompt
 	var di = g.dock_info
-	if di != null and di.d < 220 and (di.d < 60 or (di.sp > 5 and (g.ship.pos - di.s.pos).dot(g.ship.vel) < 0)):
-		var m = "Clamping…" if di.ok else ("Approach port %s between the guide rails" % "ABC"[di.i] if di.d > 60 else ("Too fast: %d, ease below 35" % roundi(di.sp) if di.sp >= 35 else ("Point your nose into the port" if di.al >= 0.6 else "Ease into the clamps")))
+	if di != null and (g.tut < 0 or g.tut == 6) and di.d < 220 and (di.d < 60 or (di.sp > 5 and (g.ship.pos - di.s.pos).dot(g.ship.vel) < 0)):
+		var m = "Clamping…" if di.ok else ("Tractor beam locked. Hold steady" if g.beam != null and g.beam.k > 0.5 else ("Approach port %s between the guide rails" % "ABC"[di.i] if di.d > 60 else ("Too fast: %d, ease below 35" % roundi(di.sp) if di.sp >= 35 else ("Point your nose into the port" if di.al >= 0.6 else "Ease into the clamps"))))
 		var tw = D.font_body.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28
 		draw_rect(Rect2(W / 2 - tw / 2, H - 110, tw, 34), Color(0.1, 0.09, 0.07, 0.9))
 		_txt(Vector2(W / 2, H - 88), m, 14, D.MINT if di.ok else D.AMBER, 1)
@@ -241,32 +241,27 @@ func _draw() -> void:
 		draw_arc(g.stick.o, 55, 0, TAU, 48, Color(ink.r, ink.g, ink.b, 0.18), 1.5)
 		draw_circle(g.stick.o + g.stick.v, 18, Color(1, 0.67, 0.18, 0.3))
 
-	# ---- tutorial
+	# ---- tutorial: flashing arrows, labels and touch demos for every step
 	if g.tut >= 0 and g.tow == null:
-		var pulse = 0.5 + 0.5 * sin(g.t_now * 5)
-		if g.tut <= 1 and g.tut_rock != null and g.rocks.has(g.tut_rock):
-			var sp = g.tut_rock.pos - cpos + Vector2(W, H) / 2
-			if sp.x > 0 and sp.x < W and sp.y > 66 and sp.y < H:
-				draw_arc(sp, g.tut_rock.r + 26 + 6 * pulse, 0, TAU, 48, D.glow(D.MINT, 1.6, 0.5 + 0.5 * pulse), 3.0)
-			else:
-				var a = (sp - Vector2(W, H) / 2).angle()
-				var e = Vector2(clampf(W / 2 + cos(a) * W, 60, W - 100), clampf(H / 2 + sin(a) * H, 150, H - 220))
-				draw_colored_polygon(PackedVector2Array([e + Vector2(16, 0).rotated(a), e + Vector2(-9, -10).rotated(a), e + Vector2(-9, 10).rotated(a)]), D.glow(D.MINT, 1.6))
-		if g.tut == 3:
-			draw_rect(g.pwr_rect().grow(4 + 3 * pulse), D.glow(D.MINT, 1.6, 0.5 + 0.5 * pulse), false, 3.0)
+		_tutorial_guides(cpos, bx, bw)
 		var cw = W - 82
-		var lines = _wrap(g.TUT[g.tut], cw - 28, 14)
-		var ch = 34 + lines.size() * 19 + 8
+		var lines = _wrap(g.TUT[g.tut], cw - 28, 15)
+		var ch = 36 + lines.size() * 20 + 8
 		var cy = H - 124 - ch
 		var card = Rect2(12, cy, cw, ch)
-		draw_rect(card, Color(0.06, 0.07, 0.07, 0.94))
-		draw_rect(Rect2(12, cy, 3, ch), D.MINT)
-		draw_rect(card, Color(0.3, 1, 0.71, 0.35), false, 1.0)
-		_txt(Vector2(26, cy + 20), "Tutorial · step %d of %d" % [g.tut + 1, g.TUT.size()], 12, D.MINT)
-		_txt(Vector2(12 + cw - 14, cy + 20), "Skip", 13, D.AMBER, 2)
-		g.tut_skip_rect = Rect2(12 + cw - 70, cy, 70, 32)
+		draw_rect(card, Color(0.04, 0.06, 0.06, 0.95))
+		draw_rect(Rect2(12, cy, 4, ch), D.MINT)
+		draw_rect(card, Color(0.3, 1, 0.71, 0.5), false, 1.5)
+		_txt(Vector2(26, cy + 21), "FIRST FLIGHT · STEP %d OF %d" % [g.tut + 1, g.TUT.size()], 12, D.MINT, 0, D.font_head)
+		_txt(Vector2(12 + cw - 14, cy + 21), "Skip", 13, D.AMBER, 2)
+		g.tut_skip_rect = Rect2(12 + cw - 70, cy, 70, 34)
 		for li in lines.size():
-			_txt(Vector2(26, cy + 42 + li * 19), lines[li], 14, ink)
+			_txt(Vector2(26, cy + 44 + li * 20), lines[li], 15, ink)
+		if g.tut_intro > 0:
+			var a = clampf(g.tut_intro / 0.6, 0, 1)
+			draw_rect(Rect2(0, 190, W, 100), Color(0.02, 0.02, 0.03, 0.8 * a))
+			_txt(Vector2(W / 2, 236), "YOUR FIRST SORTIE", 34, Color(0.94, 0.78, 0.45, a), 1, D.font_head)
+			_txt(Vector2(W / 2, 268), "Follow the flashing arrows", 16, Color(0.3, 1, 0.71, a), 1)
 
 	# ---- core messages
 	if g.toast_t > 0:
@@ -280,3 +275,131 @@ func _draw() -> void:
 		draw_rect(Rect2(tx, ty, 3, th), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, a))
 		for li in lines.size():
 			_txt(Vector2(tx + 14, ty + 24 + li * 19), lines[li], 14, Color(ink.r, ink.g, ink.b, a))
+
+# ---------------------------------------------------------------- tutorial guides
+func _scr(p: Vector2, cpos: Vector2) -> Vector2:
+	return p - cpos + Vector2(g.W, g.H) / 2
+
+func _tutorial_guides(cpos: Vector2, bx: float, bw: float) -> void:
+	var W: float = g.W
+	var H: float = g.H
+	var t: float = g.t_now
+	var r = g.tut_rock if g.tut_rock != null and g.rocks.has(g.tut_rock) else null
+	match g.tut:
+		0:
+			if r != null:
+				_pointer(_scr(r.pos, cpos), "ASTEROID", D.MINT, r.r)
+				# drag demo: a finger sweeping from the middle of the screen toward the rock
+				var dir = (r.pos - g.ship.pos).normalized()
+				var c0 = Vector2(W * 0.32, H * 0.66)
+				var k = fposmod(t, 1.6) / 1.6
+				var fp = c0 + dir * 70 * minf(1.0, k * 1.4)
+				draw_line(c0, fp, Color(0.94, 0.9, 0.83, 0.35), 3.0)
+				_finger(fp, k < 0.85)
+				_txt(c0 + Vector2(0, -30), "DRAG TO FLY", 15, Color(0.94, 0.9, 0.83, 0.9), 1, D.font_head)
+		1:
+			if r != null:
+				var sp = _scr(r.pos, cpos)
+				_pointer(sp, "TAP THE ASTEROID", D.MINT, r.r)
+				_finger(sp, fposmod(t, 1.0) < 0.5)
+		2:
+			if r != null:
+				var sp = _scr(r.pos, cpos)
+				_pointer(sp, "SCANNING", D.CYAN, r.r)
+				draw_arc(sp, r.r + 14, -PI / 2, -PI / 2 + TAU * clampf(r.sc, 0, 1), 48, D.glow(D.CYAN, 1.6), 4.0)
+		3:
+			var pr: Rect2 = g.pwr_rect()
+			var fl = 0.6 + 0.4 * absf(sin(t * 6))
+			draw_rect(pr.grow(5), D.glow(D.MINT, 1.6, fl), false, 3.0)
+			var ay = pr.position.y + pr.size.y * 0.55
+			_arrow(Vector2(pr.position.x - 14 - 6 * sin(t * 6), ay), 0.0, D.MINT, fl)
+			_label(Vector2(pr.position.x - 92, ay - 34), "SLIDE UP", D.MINT)
+			var k = fposmod(t, 1.8) / 1.8
+			_finger(Vector2(pr.get_center().x, pr.end.y - 20 - pr.size.y * 0.45 * minf(1.0, k * 1.3)), k < 0.85)
+			_band_arrow(bx, bw)
+		4:
+			if r != null:
+				_pointer(_scr(r.pos, cpos), "STAY IN THE TEAL RING", D.MINT, r.r + D.RT[r.t].c)
+			_band_arrow(bx, bw)
+		5:
+			var best = null
+			var bd = INF
+			for c in g.chunks:
+				var d = c.pos.distance_to(g.ship.pos)
+				if d < bd:
+					bd = d
+					best = c
+			if best != null:
+				_pointer(_scr(best.pos, cpos), "FLY OVER THE ORE", D.AMBER, 10)
+		6:
+			var st: Dictionary = D.STA[0]
+			var bi = 0
+			var bd = INF
+			for i in 3:
+				var d = g.port_pos(st, i).distance_to(g.ship.pos)
+				if d < bd:
+					bd = d
+					bi = i
+			_pointer(_scr(g.port_pos(st, bi), cpos), "DOCK HERE", D.AMBER, 16)
+
+## A big flashing arrow over a target with a label above; at the screen edge when the target is off-screen.
+func _pointer(sp: Vector2, label: String, col: Color, rad: float) -> void:
+	var W: float = g.W
+	var H: float = g.H
+	var t: float = g.t_now
+	var fl = 0.55 + 0.45 * absf(sin(t * 6))
+	if sp.x > 30 and sp.x < W - 70 and sp.y > 110 and sp.y < H - 150:
+		draw_arc(sp, rad + 8 + 4 * absf(sin(t * 6)), 0, TAU, 48, D.glow(col, 1.5, fl), 3.0)
+		var tip = sp + Vector2(0, -rad - 14 - 7 * absf(sin(t * 5)))
+		_arrow(tip, PI / 2, col, fl)
+		_label(tip + Vector2(-60, -64), label, col)
+	else:
+		var c = Vector2(W / 2, H / 2)
+		var dir = (sp - c).normalized()
+		var e = c + dir * 1000
+		e.x = clampf(e.x, 50, W - 90)
+		e.y = clampf(e.y, 210, H - 250)
+		_arrow(e + dir * 6 * sin(t * 6), dir.angle(), col, fl)
+		var dist = roundi((sp - c).length())
+		var lp = e - dir * 54 + Vector2(-60, -14)
+		lp.y = clampf(lp.y, 230, H - 270)
+		_label(lp, "%s · %d m" % [label, dist], col)
+
+## Arrow whose tip is at p, pointing along angle a.
+func _arrow(p: Vector2, a: float, col: Color, fl: float) -> void:
+	var pts = PackedVector2Array([Vector2(0, 0), Vector2(-20, -16), Vector2(-20, -7), Vector2(-42, -7), Vector2(-42, 7), Vector2(-20, 7), Vector2(-20, 16)])
+	var out = PackedVector2Array()
+	for q in pts:
+		out.append(p + q.rotated(a))
+	draw_colored_polygon(out, Color(col.r, col.g, col.b, fl))
+	out.append(out[0])
+	draw_polyline(out, Color(0.02, 0.02, 0.03, 0.9), 2.0)
+
+func _label(p: Vector2, text: String, col: Color) -> void:
+	var f: Font = D.font_head
+	var w = f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 18
+	var r = Rect2(p + Vector2(60 - w / 2, 0), Vector2(w, 26))
+	r.position.x = clampf(r.position.x, 6, g.W - w - 6)
+	draw_rect(r, Color(0.02, 0.03, 0.03, 0.9))
+	draw_rect(r, col, false, 1.5)
+	_txt(Vector2(r.get_center().x, r.position.y + 19), text, 15, col, 1, f)
+
+## A ghost fingertip: a filled dot while pressed, a ring when lifted.
+func _finger(p: Vector2, down: bool) -> void:
+	if down:
+		draw_circle(p, 16, Color(0.94, 0.9, 0.83, 0.25))
+		draw_circle(p, 9, Color(0.94, 0.9, 0.83, 0.75))
+	else:
+		draw_arc(p, 16, 0, TAU, 32, Color(0.94, 0.9, 0.83, 0.5), 2.0)
+
+## Points at the green band on the stress gauge at the top.
+func _band_arrow(bx: float, bw: float) -> void:
+	var tg = g.target
+	if tg == null:
+		return
+	var b: Vector2 = g.band_r(tg)
+	var x = bx + bw * (b.x + b.y) / 200.0
+	var t: float = g.t_now
+	var fl = 0.55 + 0.45 * absf(sin(t * 6))
+	_arrow(Vector2(x, 28 + 5 * absf(sin(t * 5))), -PI / 2, D.MINT, fl)
+	_label(Vector2(x - 60, 76), "KEEP STRESS IN GREEN", D.MINT)

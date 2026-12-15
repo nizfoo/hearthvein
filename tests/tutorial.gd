@@ -3,6 +3,7 @@ extends Node
 var m
 var t := 0.0
 var seen := []
+var shot_at := -1.0
 func _ready() -> void:
 	S.PATH = "user://tut_save.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(S.PATH))
@@ -14,6 +15,7 @@ func _process(dt: float) -> void:
 	if t < 0.3:
 		return
 	if m.docked and seen.is_empty():
+		m.title.visible = false
 		m.launch()
 		print("tutorial active: ", m.tut == 0)
 		if m.tut != 0:
@@ -22,8 +24,15 @@ func _process(dt: float) -> void:
 	if not seen.has(m.tut):
 		seen.append(m.tut)
 		print("step ", m.tut)
-		if m.tut == 2 or m.tut == 3:
-			get_viewport().get_texture().get_image().save_png("/tmp/tut_%d.png" % m.tut)
+		shot_at = t + 0.6
+	if shot_at > 0 and t > shot_at:
+		shot_at = -1.0
+		var img = get_viewport().get_texture().get_image()
+		if img != null:
+			img.save_png("/tmp/tut_%d.png" % m.tut)
+	if shot_at > 0 and m.tut >= 0:
+		m.ship.vel = Vector2.ZERO
+		return
 	var r = m.tut_rock
 	match m.tut:
 		0, 1, 2, 3, 4:

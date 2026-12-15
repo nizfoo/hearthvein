@@ -15,9 +15,10 @@ func _ready() -> void:
 	_fit()
 	get_viewport().size_changed.connect(_fit)
 	theme = _make_theme()
-	var bg = ColorRect.new()
-	bg.color = Color(0.03, 0.03, 0.04, 0.94)
+	var bg = Backdrop.new()
+	bg.ui = self
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	scroll = ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -261,27 +262,168 @@ func _passify(n: Node) -> void:
 				c.mouse_filter = Control.MOUSE_FILTER_PASS
 		_passify(c)
 
+## Header: emblem, station name, credits badge and the menu button. Settings live behind the menu button.
 func _header(title: String, sub: String, col: Color) -> void:
-	var h = _row(box)
+	var h = _row(box, 10)
+	var em = Emblem.new()
+	em.col = col
+	em.smelter = g.at_smelter
+	em.custom_minimum_size = Vector2(44, 44)
+	em.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(em)
 	var v = VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
 	h.add_child(v)
-	_lbl(v, title, 32, col, true)
-	_lbl(v, sub, 13, D.DIM)
-	var cr = _lbl(h, "%d cr" % S.d.credits, 28, D.INK, true)
-	cr.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var tl = _lbl(v, title, 27, col, true)
+	tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tl.clip_text = true
+	_lbl(v, sub, 12, D.DIM)
+	var pill = PanelContainer.new()
+	var ps = _sb(Color("120f0b"), 14, Color(0.79, 0.61, 0.29, 0.8))
+	ps.content_margin_top = 4
+	ps.content_margin_bottom = 4
+	pill.add_theme_stylebox_override("panel", ps)
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(pill)
+	var cr = _lbl(pill, "%d cr" % S.d.credits, 17, D.INK, true)
 	cr.autowrap_mode = TextServer.AUTOWRAP_OFF
-	var tools = _row(box, 6)
-	_btn(tools, "Sound: on" if A.enabled else "Sound: off", func(): A.set_enabled(not A.enabled); render(), true, true, true)
-	_btn(tools, "Music: on" if A.music_on else "Music: off", func(): A.set_music(not A.music_on); render(), A.enabled, true, true)
+	var mb = MenuButton3.new()
+	mb.custom_minimum_size = Vector2(40, 40)
+	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mb.pressed.connect(func(): A.play("click", -4.0); _open_settings())
+	h.add_child(mb)
+	var div = Divider.new()
+	div.custom_minimum_size = Vector2(0, 16)
+	box.add_child(div)
+
+# ---------------------------------------------------------------- settings panel
+var settings: Control
+
+func _open_settings() -> void:
+	if settings != null:
+		settings.queue_free()
+	settings = Control.new()
+	settings.set_anchors_preset(Control.PRESET_FULL_RECT)
+	settings.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(settings)
+	var dim = ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.7)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: _close_settings())
+	settings.add_child(dim)
+	var pc = PanelContainer.new()
+	var ps = _sb(Color("15120e"), 8, D.BRASS)
+	ps.content_margin_left = 18
+	ps.content_margin_right = 18
+	ps.content_margin_top = 16
+	ps.content_margin_bottom = 18
+	pc.add_theme_stylebox_override("panel", ps)
+	pc.custom_minimum_size = Vector2(minf(size.x - 48, 320), 0)
+	var cc = CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	settings.add_child(cc)
+	cc.add_child(pc)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pc.add_child(v)
+	_lbl(v, "Settings", 24, D.BRASS, true)
+	_sbtn(v, "Sound: %s" % ("on" if A.enabled else "off"), func(): A.set_enabled(not A.enabled))
+	_sbtn(v, "Music: %s" % ("on" if A.music_on else "off"), func(): A.set_music(not A.music_on), A.enabled)
+	_sbtn(v, "Graphics: %s" % g.GFX_N[S.d.get("gfx", "balanced")], _cycle_gfx)
 	if not g.at_smelter:
-		_btn(tools, "Replay tutorial", _replay_tut, S.d.get("tut_done", false), true, true)
-	var tools2 = _row(box, 6)
-	_btn(tools2, "Graphics: %s" % g.GFX_N[S.d.get("gfx", "balanced")], _cycle_gfx, true, true, true)
-	var line = ColorRect.new()
-	line.color = D.BRASS
-	line.custom_minimum_size = Vector2(0, 2)
-	box.add_child(line)
+		_sbtn(v, "Replay the tutorial", _replay_tut, S.d.get("tut_done", false))
+		_sbtn(v, "Back to title", func(): _close_settings(); close_station(); g.title.show_title())
+	var close = Button.new()
+	close.text = "Close"
+	close.custom_minimum_size = Vector2(0, 46)
+	close.pressed.connect(_close_settings)
+	v.add_child(close)
+
+func _sbtn(v: Node, text: String, cb: Callable, enabled := true) -> void:
+	var b = Button.new()
+	b.text = text
+	b.disabled = not enabled
+	b.theme_type_variation = "Ghost"
+	b.custom_minimum_size = Vector2(0, 44)
+	b.pressed.connect(func(): A.play("click", -4.0); cb.call(); _open_settings())
+	v.add_child(b)
+
+func _close_settings() -> void:
+	if settings != null:
+		settings.queue_free()
+		settings = null
+	render()
+
+# ---------------------------------------------------------------- drawn ornaments
+class Backdrop extends Control:
+	const ART = preload("res://scripts/art.gd")
+	var ui
+	var runes: PackedVector2Array
+	func _ready() -> void:
+		runes = ART.rune_ring(150.0, 30, 7.0, 53)
+	func _draw() -> void:
+		var W = size.x
+		var H = size.y
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.028, 0.027, 0.033, 0.97))
+		for i in 16:
+			draw_rect(Rect2(0, i * 14, W, 14), Color(0.25, 0.16, 0.06, 0.07 * (1.0 - i / 16.0)))
+		draw_set_transform(Vector2(W - 40, 120), 0.2)
+		draw_multiline(runes, Color(0.79, 0.61, 0.29, 0.07), 1.5)
+		draw_arc(Vector2.ZERO, 150, 0, TAU, 64, Color(0.79, 0.61, 0.29, 0.06), 1.0)
+		draw_arc(Vector2.ZERO, 172, 0, TAU, 64, Color(0.79, 0.61, 0.29, 0.04), 1.0)
+		draw_set_transform(Vector2.ZERO, 0)
+		var c = Color(0.79, 0.61, 0.29, 0.55)
+		var m = 6.0
+		var L = 22.0
+		for corner in [Vector2(m, m), Vector2(W - m, m), Vector2(m, H - 90), Vector2(W - m, H - 90)]:
+			var sx = 1.0 if corner.x < W / 2 else -1.0
+			var sy = 1.0 if corner.y < H / 2 else -1.0
+			draw_line(corner, corner + Vector2(L * sx, 0), c, 1.5)
+			draw_line(corner, corner + Vector2(0, L * sy), c, 1.5)
+			draw_rect(Rect2(corner + Vector2(4 * sx, 4 * sy) - Vector2(2, 2), Vector2(4, 4)), c)
+
+class Emblem extends Control:
+	var col = Color("ffab2e")
+	var smelter = false
+	func _draw() -> void:
+		var c = size / 2
+		var n = 8 if smelter else 6
+		var pts = PackedVector2Array()
+		for i in n + 1:
+			pts.append(c + Vector2.from_angle(i * TAU / n + PI / n) * 20)
+		draw_colored_polygon(pts.slice(0, n), Color("1a1510"))
+		draw_polyline(pts, Color(0.79, 0.61, 0.29), 2.0)
+		draw_circle(c, 9, Color(col.r, col.g, col.b, 0.25))
+		draw_circle(c, 5, col)
+		draw_arc(c, 13, 0.3, 2.2, 12, Color(col.r, col.g, col.b, 0.7), 1.2)
+		draw_arc(c, 13, 3.4, 5.3, 12, Color(col.r, col.g, col.b, 0.7), 1.2)
+
+class MenuButton3 extends Button:
+	func _ready() -> void:
+		flat = true
+		focus_mode = Control.FOCUS_NONE
+		var sb = StyleBoxFlat.new()
+		sb.bg_color = Color(0, 0, 0, 0)
+		sb.border_color = Color(0.79, 0.61, 0.29, 0.6)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(6)
+		for st in ["normal", "hover", "pressed", "focus"]:
+			add_theme_stylebox_override(st, sb)
+	func _draw() -> void:
+		var c = size / 2
+		for i in 3:
+			draw_rect(Rect2(c + Vector2(-9, -7 + i * 6) , Vector2(18, 2)), Color("c99b4a"))
+
+class Divider extends Control:
+	func _draw() -> void:
+		var y = size.y / 2
+		var W = size.x
+		var c = Color(0.79, 0.61, 0.29, 0.8)
+		draw_line(Vector2(0, y), Vector2(W / 2 - 10, y), c, 1.0)
+		draw_line(Vector2(W / 2 + 10, y), Vector2(W, y), c, 1.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(W / 2, y - 5), Vector2(W / 2 + 5, y), Vector2(W / 2, y + 5), Vector2(W / 2 - 5, y)]), Color("ffab2e"))
 
 func _done(msg = null) -> void:
 	if msg != null:
@@ -294,25 +436,59 @@ func _render_hold() -> void:
 	_header("Hearthvein Hold", "Prospectors' Guild station", D.AMBER)
 	_note(g.run_log, D.AMBER)
 	_destinations()
-	var bar = _row(box, 4)
-	for tb in [["contracts", "Contracts"], ["market", "Market"], ["ship", "Ship"], ["guilds", "Guilds"], ["drill", "Drill"]]:
-		var id: String = tb[0]
-		var b = _btn(bar, tb[1], func(): _set_tab(id), true, tab != id, true)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs([["contracts", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["guilds", "Guilds"], ["drill", "Drill"]])
 	match tab:
 		"contracts": _contracts(true)
 		"market": _market()
 		"ship": _ship_tab()
 		"guilds": _guilds()
 		"drill": _drill()
-	_lbl(box, "Contracts completed: %d. Runs flown: %d. Material gathered: %d units. Progress saves on this device." % [S.d.done, S.d.runs, S.d.mined], 13, D.DIM)
+	_lbl(box, "%d contracts · %d sorties · %d units mined. Saved on this device." % [S.d.done, S.d.runs, S.d.mined], 12, Color(0.94, 0.9, 0.83, 0.35))
 
-## Where the next sortie goes: one chip per biome the drill has opened.
+## A tab bar: plain words, the active one lit and underlined.
+func _tabs(list: Array) -> void:
+	var bar = _row(box, 0)
+	for tb in list:
+		var id: String = tb[0]
+		var b = Button.new()
+		b.text = tb[1]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 42)
+		b.focus_mode = Control.FOCUS_NONE
+		var on = tab == id
+		var sb = StyleBoxFlat.new()
+		sb.bg_color = Color(1, 0.67, 0.18, 0.1) if on else Color(0, 0, 0, 0)
+		sb.border_color = D.AMBER if on else Color(0.79, 0.61, 0.29, 0.25)
+		sb.border_width_bottom = 3 if on else 1
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			b.add_theme_stylebox_override(st, sb)
+		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(c, D.AMBER if on else Color(0.94, 0.9, 0.83, 0.6))
+		b.add_theme_font_override("font", D.font_head)
+		b.add_theme_font_size_override("font_size", 17)
+		b.button_down.connect(func(): _down_scroll = scroll.scroll_vertical)
+		b.pressed.connect(func():
+			if absi(scroll.scroll_vertical - _down_scroll) < 6:
+				A.play("click", -4.0)
+				_set_tab(id))
+		bar.add_child(b)
+
+var dest_open = false
+
+## Where the next sortie goes. One line with the current choice; tap to see every biome the drill has opened.
 func _destinations() -> void:
 	var open = D.BIOME_ORDER.filter(func(b): return g.biome_open(b))
 	if open.size() <= 1:
 		return
-	_lbl(box, "Next sortie", 13, D.DIM)
+	var cur0: String = S.d.get("biome", "hearth")
+	var r0 = _row(box, 8)
+	var nl = _lbl(r0, "Next sortie", 14, D.DIM)
+	nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pick = _btn(r0, "%s  %s" % [D.BIOMES[cur0].n, "×" if dest_open else "›"], func(): dest_open = not dest_open; render(), true, true, true)
+	pick.add_theme_color_override("font_color", D.BIOMES[cur0].col)
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not dest_open:
+		return
 	var flow = HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 6)
 	flow.add_theme_constant_override("v_separation", 6)
@@ -320,7 +496,7 @@ func _destinations() -> void:
 	var cur: String = S.d.get("biome", "hearth")
 	for b in open:
 		var bb: String = b
-		var btn = _btn(flow, ("● " if cur == b else "") + D.BIOMES[b].n, func(): S.d.biome = bb; _done(), true, cur != b, true)
+		var btn = _btn(flow, D.BIOMES[b].n, func(): S.d.biome = bb; dest_open = false; _done(), true, cur != b, true)
 		if cur == b:
 			btn.add_theme_color_override("font_color", D.BIOMES[b].col.darkened(0.6))
 	_lbl(box, D.BIOMES[cur].d if D.BIOMES.has(cur) else "", 13, D.DIM)
@@ -620,7 +796,7 @@ func _chips(key: String, src: Dictionary) -> void:
 			label = "%s · drill fired" % o.n if o.has("drill") else "%s · %s %s" % [o.n, D.GUILDS[o.g].n.split(" ")[0], D.TNAME[o.t]]
 		var b = _btn(flow, label, func(): _cos(key, id), ok, not cur, true)
 		if cur:
-			b.text = "● " + label
+			b.text = "› " + label
 
 # ---------------------------------------------------------------- Emberdeep
 func _render_smelter() -> void:

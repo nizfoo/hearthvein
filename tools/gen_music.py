@@ -106,7 +106,8 @@ def fm_bell(f, dur, vel):
     # a slow pitch wobble, like sound bending through water
     wob = 1 + 0.004 * np.sin(2 * np.pi * 0.9 * t + rng.uniform(0, 6.28))
     car = np.sin(2 * np.pi * np.cumsum(f * wob) / SR + mod)
-    return car * np.exp(-t / (dur / 4)) * np.clip(t / 0.02, 0, 1) * vel
+    # higher notes ring quieter, so no single bell stands out
+    return car * np.exp(-t / (dur / 4)) * np.clip(t / 0.02, 0, 1) * vel * min(1.0, (440.0 / f) ** 0.8)
 
 
 # ---------------------------------------------------------------- calm layer
@@ -132,10 +133,11 @@ def calm():
     # muffled and drowned in reverb so they sit far behind the pads.
     pad_bus = buf
     buf = np.zeros((2, N))
-    motif = [(0.0, 3, 1.0), (0.75, 2, 0.7), (1.5, 1, 0.75), (3.0, 0, 0.55)]
+    motif = [(0.0, 3, 0.7), (0.75, 2, 0.65), (1.5, 1, 0.7), (3.0, 0, 0.55)]
     for bar in range(BARS):
         notes = CHORDS[bar // 3][0]
-        tones = sorted(set(x + 24 for x in notes)) + [notes[0] + 36]
+        # one octave above the pads, nothing higher: the top notes were the ones that cut through
+        tones = sorted(set(x + 12 for x in notes))
         if bar % 2 == 0:
             for beat, k, vel in motif:
                 place(buf, fm_bell(hz(tones[k]), 3.0, vel * 0.22), bar * BAR + beat * BEAT, rng.uniform(-0.6, 0.6))
@@ -147,7 +149,7 @@ def calm():
     bells = buf
     for ch in range(2):
         bells[ch] = lp(lp(bells[ch], 900, 2), 1400, 2)
-    bells = reverb(bells, 5.0, 1.4, 1200) * 0.35
+    bells = reverb(bells, 5.0, 1.4, 1200) * 0.3
     buf = pad_bus + bells
     # distant wind
     wind = lp(hp(rng.uniform(-1, 1, N), 150), 600) * (0.5 + 0.5 * np.sin(2 * np.pi * t / 13.3))
@@ -170,8 +172,9 @@ def anvil():
     t = tt(n)
     x = np.zeros(n)
     for r, a, tau in [(1, 1.0, 0.7), (2.76, 0.6, 0.45), (5.40, 0.4, 0.3), (8.93, 0.25, 0.18)]:
-        x += np.sin(2 * np.pi * 620 * r * t) * a * np.exp(-t / tau)
-    return x * np.clip(t / 0.001, 0, 1) + hp(rng.uniform(-1, 1, n), 3000) * np.exp(-t / 0.01) * 0.5
+        x += np.sin(2 * np.pi * 300 * r * t) * a * np.exp(-t / (tau * 0.6))
+    x = lp(x, 1800)
+    return x * np.clip(t / 0.002, 0, 1) + lp(hp(rng.uniform(-1, 1, n), 1500), 4000) * np.exp(-t / 0.008) * 0.3
 
 
 def tense():
@@ -193,7 +196,7 @@ def tense():
         if bar % 4 == 3:
             place(buf, k * 0.6, b0 + 3.5 * BEAT, 0.0)
         if bar % 2 == 1:
-            place(buf, an * 0.28, b0 + 3 * BEAT, 0.35)
+            place(buf, an * 0.18, b0 + 3 * BEAT, 0.35)
         # tremolo strings on the fifth and the root, in sixteenths
         n = int(BAR * SR)
         tn = tt(n)

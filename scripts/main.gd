@@ -69,7 +69,7 @@ func _ready() -> void:
 		run_log = "Welcome to the guild, prospector. Your ship is small and your hold is smaller. Launch, mine the asteroid fields and strip the wrecks, then haul it home. Sell it, smelt it at Emberdeep, or keep it in stores: every upgrade needs material as well as coin."
 		S.d.intro = true
 		S.persist()
-	ui.open_station()
+	title.show_title()
 
 func _build_scene() -> void:
 	# No WorldEnvironment glow: a full-screen blur chain is the single most expensive thing a phone GPU can be asked
@@ -115,8 +115,23 @@ func _build_scene() -> void:
 	ui.g = self
 	ul.add_child(ui)
 
+	var tl = CanvasLayer.new()
+	tl.layer = 40
+	add_child(tl)
+	title = preload("res://scripts/title.gd").new()
+	title.g = self
+	tl.add_child(title)
+
 # ------------------------------------------------------------------ helpers
 var grain: ColorRect
+var title
+
+## The title screen hands over: straight into the guided first flight, or into the Hold.
+func title_done(tutorial: bool) -> void:
+	if tutorial:
+		launch()
+	else:
+		ui.open_station()
 
 ## Graphics quality. Caps the render resolution (web), and Battery mode also drops the film grain.
 const GFX := ["high", "balanced", "battery"]
@@ -416,8 +431,11 @@ func _process(delta: float) -> void:
 	# In the station menus the world is hidden behind an opaque panel: don't draw it at all.
 	var show_world: bool = not (docked and ui.visible and tow == null)
 	world.visible = show_world
-	hud.visible = show_world
+	hud.visible = show_world and not title.visible
 	cam.position = ship.pos + Vector2(0, -30)
+	if title.visible and docked:
+		# a slow drift around the Hold behind the title
+		cam.position = Vector2.from_angle(t_now * 0.05) * 30 + Vector2(0, -70)
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake * 12.0
 	fx.tick(dt)
 	_sound(dt)
@@ -432,20 +450,22 @@ var _scan_tick = 0.0
 
 # ------------------------------------------------------------------ first-run tutorial
 const TUT := [
-	"Drag anywhere on the screen to fly. Head for the marked rock.",
-	"Tap the rock to lock your laser onto it.",
-	"Leave power at zero for a moment. Your scanner reads what is inside the rock.",
-	"Slide the power bar on the right edge up. Keep the stress marker inside the green band.",
-	"Hold position inside the teal ring for the best efficiency. If stress climbs out of the band, ease off.",
-	"The rock broke. Fly over the glowing ore to scoop it into your hold.",
-	"Now take it home. Follow the amber arrow to Hearthvein Hold and ease nose-first into a docking port, slowly.",
+	"Drag anywhere on the screen to fly. Head for the flashing asteroid.",
+	"Tap the asteroid to lock your mining laser onto it.",
+	"Hold still for a moment while your scanner reads what is inside the asteroid.",
+	"Slide the power bar on the right up. Watch the stress gauge at the top: keep its marker in the green.",
+	"Stay inside the teal ring around the asteroid while you cut. Mine it to 100%.",
+	"It broke! Fly over the glowing ore to scoop it into your hold.",
+	"Take it home. Follow the arrow to Hearthvein Hold and line up with a docking port. Its tractor beam pulls you in.",
 ]
 var tut = -1
 var tut_rock = null
 var tut_skip_rect = Rect2()
+var tut_intro = 0.0
 
 func start_tutorial() -> void:
 	tut = 0
+	tut_intro = 2.5
 	var p = Vector2.from_angle(port_ang(0) + 0.55) * 520
 	rocks = rocks.filter(func(r): return r.home.distance_to(p) > 170)
 	tut_rock = make_rock("fe", p, {"fe": 0.85}, 0.15, 10)
@@ -459,9 +479,10 @@ func _tut_next() -> void:
 	A.play("scan_done", -6.0, 1.3)
 	buzz(15)
 
-func _tutorial(_dt: float) -> void:
+func _tutorial(dt: float) -> void:
 	if tut < 0:
 		return
+	tut_intro = maxf(0.0, tut_intro - dt)
 	if tut <= 4 and not rocks.has(tut_rock):
 		tut = 5
 		return
@@ -615,7 +636,7 @@ func update(dt: float) -> void:
 		_mine(target, on, dt)
 
 	_salvage(dt, full)
-	if not on and not sal_on and ship.vel.length() > 8:
+	if not on and not sal_on and ship.vel.length() > 8 and beam == null:
 		ship.a = ship.vel.angle()
 
 	_hazards(dt)
@@ -1102,6 +1123,7 @@ func _stations(dt: float) -> bool:
 				if best == null or d < best.d:
 					best = {"s": st, "i": i, "d": d}
 	dock_info = null
+	_tractor(best, dt)
 	if best != null:
 		var sp: float = ship.vel.length()
 		var al = ang_diff(ship.a, port_ang(best.i) + PI)
@@ -1122,6 +1144,45 @@ func _stations(dt: float) -> bool:
 	else:
 		clamp_t = 0
 	return false
+
+## Tractor beam: line up in a port's approach lane, not too fast, and the port takes over: it slows you,
+## centres you on the rails and draws you nose-first into the clamps. Push away to break free.
+var beam = null
+var beam_k = 0.0
+var beam_grace = 0.0
+
+func _tractor(best, dt: float) -> void:
+	var lock = false
+	var pp = Vector2.ZERO
+	var axis = Vector2.RIGHT
+	if best != null and tow == null:
+		var pa: float = port_ang(best.i)
+		pp = port_pos(best.s, best.i)
+		axis = Vector2.from_angle(pa)
+		var rel: Vector2 = ship.pos - pp
+		var along = rel.dot(axis)
+		var lat = rel.dot(axis.orthogonal())
+		var sp: float = ship.vel.length()
+		# only when you are actually coming in: never grab a ship drifting idle in a lane, e.g. just after launch
+		var heading_in = ship.vel.dot(-axis) > 8.0 or (beam != null and ship.vel.dot(-axis) > -10.0)
+		var escaping = stick != null and stick.v.length() > 25 and stick.v.normalized().dot(axis) > 0.4
+		if t_now > beam_grace and along > -4 and along < 200 and absf(lat) < 34 + along * 0.25 and sp < 95 and heading_in and not escaping:
+			lock = true
+			var want = -axis * clampf(along * 0.7, 24.0, 60.0) - axis.orthogonal() * lat * 2.2
+			ship.vel = ship.vel.lerp(want, minf(1.0, dt * 6.0 * maxf(beam_k, 0.3)))
+			ship.a = lerp_angle(ship.a, pa + PI, minf(1.0, dt * 8.0 * maxf(beam_k, 0.3)))
+	if lock:
+		if beam == null:
+			A.play("scan_done", -3.0, 0.55)
+			buzz(25)
+		beam_k = minf(1.0, beam_k + dt * 2.5)
+		beam = {"pp": pp, "axis": axis, "k": beam_k}
+	else:
+		beam_k = maxf(0.0, beam_k - dt * 4.0)
+		if beam != null:
+			beam.k = beam_k
+			if beam_k <= 0:
+				beam = null
 
 # ------------------------------------------------------------------ docking, launch, tow
 func dock(st: Dictionary) -> void:
@@ -1187,7 +1248,7 @@ func launch() -> void:
 	subl_told = false
 	min_h = 1.0
 	biome = str(S.d.get("biome", "hearth"))
-	if not biome_open(biome):
+	if not biome_open(biome) or not S.d.get("tut_done", false):
 		biome = "hearth"
 	hz = D.BIOMES[biome].hz
 	drawer.reseed(S.d.runs + 1)
@@ -1199,6 +1260,9 @@ func launch() -> void:
 	s_lock = 0
 	var a = port_ang(0)
 	ship = {"pos": Vector2.from_angle(a) * 160, "vel": Vector2.from_angle(a) * 40, "a": a}
+	beam = null
+	beam_k = 0.0
+	beam_grace = t_now + 2.5
 	chunks.clear()
 	floats.clear()
 	clamp_t = 0
@@ -1207,7 +1271,7 @@ func launch() -> void:
 	S.persist()
 	fx.reset()
 	var lines = ["Fresh sector charted. Richer rock lies farther out.", "The Ancestors favour the patient miner.", "Mind the stress band, prospector.", "Sector mapped. Voidglass reads strongest at the fringe."]
-	core("Systems online. Tap a rock to mine it or a wreck to salvage it, slide power to cut. Dock nose-first into a port." if S.d.runs == 1 else lines[S.d.runs % 4])
+	core("Systems online. Tap an asteroid to mine it or a wreck to salvage it, slide power to cut. Line up with a docking port and its tractor beam pulls you in." if S.d.runs == 1 else lines[S.d.runs % 4])
 	_gen_hazards()
 	if biome != "hearth":
 		core("%s. %s" % [D.BIOMES[biome].n, D.BIOMES[biome].d])
