@@ -333,21 +333,25 @@ func _open_settings() -> void:
 	_sbtn(v, "Music: %s" % ("on" if A.music_on else "off"), func(): A.set_music(not A.music_on), A.enabled)
 	_sbtn(v, "Graphics: %s" % g.GFX_N[S.d.get("gfx", "balanced")], _cycle_gfx)
 	if not g.at_smelter:
-		_sbtn(v, "Replay the tutorial", _replay_tut, S.d.get("tut_done", false))
-		_sbtn(v, "Back to title", func(): _close_settings(); close_station(); g.title.show_title())
+		_sbtn(v, "Replay the tutorial", _replay_tut, true, false)
+		_sbtn(v, "Back to title", func(): _close_settings(); close_station(); g.title.show_title(), true, false)
 	var close = Button.new()
 	close.text = "Close"
 	close.custom_minimum_size = Vector2(0, 46)
 	close.pressed.connect(_close_settings)
 	v.add_child(close)
 
-func _sbtn(v: Node, text: String, cb: Callable, enabled := true) -> void:
+func _sbtn(v: Node, text: String, cb: Callable, enabled := true, reopen := true) -> void:
 	var b = Button.new()
 	b.text = text
 	b.disabled = not enabled
 	b.theme_type_variation = "Ghost"
 	b.custom_minimum_size = Vector2(0, 44)
-	b.pressed.connect(func(): A.play("click", -4.0); cb.call(); _open_settings())
+	b.pressed.connect(func():
+		A.play("click", -4.0)
+		cb.call()
+		if reopen:
+			_open_settings())
 	v.add_child(b)
 
 func _close_settings() -> void:
@@ -603,9 +607,14 @@ func _cycle_gfx() -> void:
 	_done({"high": "Graphics: High. Full sharpness, more heat and battery.", "balanced": "Graphics: Balanced. Sharp, and much lighter on the phone.",
 		"battery": "Graphics: Battery saver. Lower resolution, no film grain. Coolest and longest-lasting."}[nq])
 
+## Straight into the guided first flight, from wherever you are at the Hold.
 func _replay_tut() -> void:
 	S.d["tut_done"] = false
-	_done("The tutorial will run on your next launch.")
+	S.persist()
+	if settings != null:
+		settings.queue_free()
+		settings = null
+	g.launch()
 
 func _set_tab(id: String) -> void:
 	tab = id
