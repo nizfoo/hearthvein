@@ -21,7 +21,7 @@ col = bpy.data.collections.new("Concept")
 sc.collection.children.link(col)
 
 # ---------------------------------------------------------------- render setup: a phone-shaped frame, 390 x 690 game units
-W, H = 390.0, 690.0
+W, H = 250.0, 442.0
 r = sc.render
 r.engine = hv._eevee_engine()
 r.resolution_x, r.resolution_y = 1080, 1910
@@ -31,7 +31,7 @@ cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
 col.objects.link(cam)
 cam.data.type = "ORTHO"
 cam.data.ortho_scale = H
-cam.location = (0, 0, 400)
+cam.location = (20, 40, 400)
 cam.data.clip_end = 2000
 sc.camera = cam
 
@@ -44,12 +44,12 @@ def sun(nm, d, e, c):
     ob.rotation_euler = Vector(d).normalized().to_track_quat("-Z", "Y").to_euler()
 
 
-sun("Key", (1.0, -1.0, -1.1), 5.0, (1.0, 0.95, 0.88))
-sun("Rim", (-1.2, 1.0, -0.5), 1.2, (0.45, 0.6, 1.0))
+sun("Key", (1.0, -1.0, -1.1), 3.2, (1.0, 0.95, 0.88))
+sun("Rim", (-1.2, 1.0, -0.5), 0.8, (0.45, 0.6, 1.0))
 
 
 # ---------------------------------------------------------------- materials
-def toon(name, hexcol, grit=0.35, bands=(0.18, 0.55, 1.0), glow=0.0):
+def toon(name, hexcol, grit=0.3, bands=(0.32, 0.72, 1.18), glow=0.0):
     """Cel-shaded material: lighting quantised into hard bands, multiplied by colour and a grit noise."""
     mat = bpy.data.materials.new(name)
     try:
@@ -125,12 +125,12 @@ INK.node_tree.links.new(_e.outputs[0], _o.inputs["Surface"])
 INK.use_backface_culling = True
 
 M = {
-    "steel": toon("Steel", "4a5260"),
-    "brass": toon("Brass", "c99b4a", grit=0.25, bands=(0.25, 0.65, 1.25)),
-    "oldbrass": toon("Old brass", "6b5634"),
-    "basalt": toon("Basalt", "3a332b", grit=0.5),
-    "rock": toon("Rock", "4a4038", grit=0.6, bands=(0.12, 0.45, 1.0)),
-    "rock2": toon("Rock dark", "2e2822", grit=0.6, bands=(0.12, 0.45, 1.0)),
+    "steel": toon("Steel", "7c8796"),
+    "brass": toon("Brass", "e8b45a", grit=0.2, bands=(0.4, 0.8, 1.3)),
+    "oldbrass": toon("Old brass", "a07c46"),
+    "basalt": toon("Basalt", "5e554b", grit=0.4),
+    "rock": toon("Rock", "8c7863", grit=0.45, bands=(0.25, 0.62, 1.12)),
+    "rock2": toon("Rock dark", "675a4d", grit=0.45, bands=(0.25, 0.62, 1.12)),
     "amber": toon("Glow amber", "ffab2e", glow=4.0),
     "mint": toon("Glow mint", "4dffb5", glow=3.0),
     "ore": toon("Glow ore", "ff8a3d", glow=5.0),
@@ -210,14 +210,14 @@ def rock(rad, loc, mat, seams=0, seed=1):
 
 # ---------------------------------------------------------------- the scene
 # corner of Hearthvein Hold, bottom left: hall wall, a docking arm, the core's light
-hall = cyl(150, 40, (-250, -420, -30), (0, 0, math.radians(30)), M["basalt"], verts=6, outline=3.0)
-cyl(132, 44, (-250, -420, -28), (0, 0, math.radians(30)), M["steel"], verts=6, outline=2.0)
+hall = cyl(150, 40, (-180, -300, -30), (0, 0, math.radians(30)), M["basalt"], verts=6, outline=3.0)
+cyl(132, 44, (-180, -300, -28), (0, 0, math.radians(30)), M["steel"], verts=6, outline=2.0)
 for k in range(12):
     a = math.radians(30 + k * 30)
-    box((8, 5, 3), (-250 + math.cos(a) * 141, -420 + math.sin(a) * 141, -8), M["mint"], 0, (0, 0, a), outline=0)
-box((70, 20, 14), (-160, -330, -20), M["oldbrass"], 2.0, (0, 0, math.radians(45)), outline=2.0)
-box((14, 4, 2), (-130, -300, -10), M["amber"], 0, (0, 0, math.radians(45)), outline=0)
-cyl(40, 10, (-250, -420, -4), (0, 0, 0), M["core"], outline=0)
+    box((8, 5, 3), (-180 + math.cos(a) * 141, -300 + math.sin(a) * 141, -8), M["mint"], 0, (0, 0, a), outline=0)
+box((70, 20, 14), (-60, -190, -20), M["oldbrass"], 2.0, (0, 0, math.radians(45)), outline=2.0)
+box((14, 4, 2), (-35, -165, -10), M["amber"], 0, (0, 0, math.radians(45)), outline=0)
+cyl(40, 10, (-180, -300, -4), (0, 0, 0), M["core"], outline=0)
 
 # the ship, mining, nose toward the asteroid (up and a little right)
 ship_rot = math.radians(68)
