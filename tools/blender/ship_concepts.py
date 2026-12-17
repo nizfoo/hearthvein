@@ -761,6 +761,13 @@ EEVEE = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in [e.identifier for e in b
 def setup_cycles():
     r.engine = "CYCLES"
     dev = "CPU"
+    if "cpu" in argv:
+        print("Cycles device -> CPU (asked)")
+        sc.cycles.samples = 24 if QUICK else 64
+        sc.cycles.use_denoising = True
+        sc.cycles.use_adaptive_sampling = True
+        sc.cycles.max_bounces = 6
+        return
     try:
         prefs = bpy.context.preferences.addons["cycles"].preferences
         for kind in ("HIP", "OPTIX", "CUDA", "ONEAPI", "METAL"):
