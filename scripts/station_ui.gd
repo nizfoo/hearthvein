@@ -197,6 +197,8 @@ func _note(text: String, edge: Color) -> void:
 func open_station() -> void:
 	visible = true
 	render()
+	if not g.at_smelter:
+		_show_inbox()
 
 func close_station() -> void:
 	visible = false
@@ -440,13 +442,14 @@ func _render_hold() -> void:
 	_header("Hearthvein Hold", "Prospectors' Guild station", D.AMBER)
 	_note(g.run_log, D.AMBER)
 	_destinations()
-	_tabs([["contracts", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["guilds", "Guilds"], ["drill", "Drill"]])
+	_tabs([["contracts", "Jobs"], ["market", "Market"], ["ship", "Ship"], ["guilds", "Guilds"], ["drill", "Drill"], ["log", "Log"]])
 	match tab:
 		"contracts": _contracts(true)
 		"market": _market()
 		"ship": _ship_tab()
 		"guilds": _guilds()
 		"drill": _drill()
+		"log": _log()
 	_lbl(box, "%d contracts · %d sorties · %d units mined. Saved on this device." % [S.d.done, S.d.runs, S.d.mined], 12, Color(0.94, 0.9, 0.83, 0.35))
 
 ## A tab bar: plain words, the active one lit and underlined.
@@ -469,7 +472,7 @@ func _tabs(list: Array) -> void:
 		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(c, D.AMBER if on else Color(0.94, 0.9, 0.83, 0.6))
 		b.add_theme_font_override("font", D.font_head)
-		b.add_theme_font_size_override("font_size", 17)
+		b.add_theme_font_size_override("font_size", 15)
 		b.button_down.connect(func(): _down_scroll = scroll.scroll_vertical)
 		b.pressed.connect(func():
 			if absi(scroll.scroll_vertical - _down_scroll) < 6:
@@ -509,6 +512,9 @@ func _destinations() -> void:
 func _drill() -> void:
 	var st: int = int(S.d.drill)
 	_section("The deep-void drill")
+	var bl: float = g.story.brann_light()
+	_lbl(box, "Old Brann's light: %d%%" % roundi(bl * 100), 15, Color("fff1cf"))
+	_bar(box, bl, Color("ffd27a"))
 	_lbl(box, "A guild megaproject beside the Hold. Every stage you finish opens a deeper biome. Contributions come from your stores.", 13, D.DIM)
 	for i in D.DRILL.size():
 		var stg: Dictionary = D.DRILL[i]
@@ -586,6 +592,7 @@ func _contribute() -> void:
 	if complete:
 		S.d.drill = st + 1
 		S.d.drill_paid = {}
+		g.story.on_drill_stage(st + 1)
 		A.play("contract")
 		var msg = "Stage %d, %s, is built!" % [st + 1, stg.n]
 		for b in D.BIOME_ORDER:
@@ -601,6 +608,116 @@ func _contribute() -> void:
 			return
 		A.play("pickup", -4.0, 0.8)
 		_done("Contributed %s to the %s." % [", ".join(parts), stg.n.to_lower()])
+
+# ---------------------------------------------------------------- story at the Hold
+const LORE = preload("res://scripts/lore.gd")
+
+func _story_contracts() -> void:
+	var qs = g.story.active_quests()
+	if qs.is_empty():
+		return
+	_section("Story")
+	for q in qs:
+		var who: Dictionary = LORE.WHO[q.who]
+		var v = _card(box, Color("f0c674"))
+		_lbl(v, q.n, 19, Color("f0c674"), true)
+		_lbl(v, "From %s · %d cr" % [who.n, q.cr], 13, D.DIM)
+		_lbl(v, q.d, 14, D.INK)
+		var prog: int = g.story.quest_prog(q)
+		_bar(v, float(prog) / q.need, Color("f0c674"))
+		_lbl(v, "%d / %d%s" % [prog, q.need, "  ·  hand over at the Hold by docking" if q.kind == "give" else ""], 14)
+
+func _log() -> void:
+	var total = LORE.CODEX.size()
+	_section("The Log")
+	_lbl(box, "%d of %d entries found. Echo-stones stand in every biome past the Hearthward; data-cores drop from wreck components." % [S.d.codex.size(), total], 13, D.DIM)
+	if S.d.told.size() > 0:
+		_section("Transmissions")
+		var told: Array = S.d.told.duplicate()
+		told.reverse()
+		for id in told:
+			if not LORE.TX.has(id):
+				continue
+			var tx: Dictionary = LORE.TX[id]
+			var who: Dictionary = LORE.WHO[tx.who]
+			var v = _card(box, who.col)
+			_lbl(v, who.n, 15, who.col, true)
+			_lbl(v, _voice(tx), 14, D.INK)
+	for cat in LORE.CATS:
+		var ids = S.d.codex.filter(func(id): return LORE.CODEX[id].cat == cat[0])
+		var all = LORE.CODEX.keys().filter(func(id): return LORE.CODEX[id].cat == cat[0])
+		_section("%s  %d/%d" % [cat[1], ids.size(), all.size()])
+		if cat[0] == "echo":
+			var r = _lbl(box, ", ".join(LORE.ECHO_BIOMES.map(func(b): return "%s %d/4" % [D.BIOMES[b].n.replace("The ", ""), g.story.echoes_heard(b)])), 13, D.DIM)
+		for id in all:
+			if not id in S.d.codex:
+				continue
+			var e: Dictionary = LORE.CODEX[id]
+			var v = _card(box, D.MINT if cat[0] == "echo" else Color(0, 0, 0, 0))
+			_lbl(v, e.n, 16, D.INK, true)
+			_lbl(v, e.t, 14, D.INK if cat[0] != "echo" else Color(0.75, 1, 0.88))
+
+## Brann and the Choir speak in fragments, set off in quotes.
+func _voice(tx: Dictionary) -> String:
+	return "\u201c%s\u201d" % tx.t if tx.who in ["brann", "choir"] else tx.t
+
+# ---------------------------------------------------------------- transmission card
+var tx_card: Control
+
+func _show_inbox() -> void:
+	if tx_card != null:
+		tx_card.queue_free()
+		tx_card = null
+	if S.d.inbox.is_empty():
+		return
+	var id: String = S.d.inbox[0]
+	if not LORE.TX.has(id):
+		S.d.inbox.pop_front()
+		_show_inbox()
+		return
+	var tx: Dictionary = LORE.TX[id]
+	var who: Dictionary = LORE.WHO[tx.who]
+	tx_card = Control.new()
+	tx_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tx_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(tx_card)
+	var dim = ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tx_card.add_child(dim)
+	var cc = CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tx_card.add_child(cc)
+	var pc = PanelContainer.new()
+	var ps = _sb(Color("120f0c"), 6, who.col)
+	ps.border_width_left = 4
+	ps.content_margin_left = 20
+	ps.content_margin_right = 18
+	ps.content_margin_top = 16
+	ps.content_margin_bottom = 16
+	pc.add_theme_stylebox_override("panel", ps)
+	pc.custom_minimum_size = Vector2(minf(size.x - 36, 340), 0)
+	cc.add_child(pc)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	pc.add_child(v)
+	_lbl(v, "INCOMING TRANSMISSION" if tx.who != "brann" and tx.who != "choir" else "THE CORE STIRS", 12, D.DIM, true)
+	_lbl(v, who.n, 22, who.col, true)
+	_lbl(v, who.role, 12, D.DIM)
+	var body = _lbl(v, _voice(tx), 16, D.INK if not tx.who in ["brann", "choir"] else Color(1, 0.95, 0.82))
+	body.custom_minimum_size.x = pc.custom_minimum_size.x - 40
+	var more: int = S.d.inbox.size() - 1
+	var b = Button.new()
+	b.text = "Continue (%d more)" % more if more > 0 else "Continue"
+	b.custom_minimum_size = Vector2(0, 46)
+	b.pressed.connect(func():
+		A.play("click", -4.0)
+		S.d.inbox.pop_front()
+		S.persist()
+		_show_inbox())
+	v.add_child(b)
+	A.play("scan_done", -6.0, 0.7 if tx.who in ["brann", "choir"] else 1.0)
 
 func _cycle_gfx() -> void:
 	var cur = g.GFX.find(S.d.get("gfx", "balanced"))
@@ -772,6 +889,8 @@ func _jobs(collect: bool) -> void:
 		i += 1
 
 func _contracts(with_offers: bool) -> void:
+	if with_offers:
+		_story_contracts()
 	_section("Guild contracts")
 	if S.d.active.is_empty():
 		_lbl(box, "No active contracts.", 14, D.DIM)
@@ -851,11 +970,16 @@ func _chips(key: String, src: Dictionary) -> void:
 	box.add_child(flow)
 	for id in src:
 		var o: Dictionary = src[id]
-		var ok: bool = (not o.has("g") or g.tier_of(o.g) >= o.t) and (not o.has("drill") or int(S.d.drill) >= int(o.drill))
+		var ok: bool = (not o.has("g") or g.tier_of(o.g) >= o.t) and (not o.has("drill") or int(S.d.drill) >= int(o.drill)) and (not o.has("echoes") or g.story.echoes_heard() >= int(o.echoes))
 		var cur: bool = S.d.cos[key] == id
 		var label: String = o.n
 		if not ok:
-			label = "%s · drill fired" % o.n if o.has("drill") else "%s · %s %s" % [o.n, D.GUILDS[o.g].n.split(" ")[0], D.TNAME[o.t]]
+			if o.has("echoes"):
+				label = "%s · %d/%d echoes" % [o.n, g.story.echoes_heard(), o.echoes]
+			elif o.has("drill"):
+				label = "%s · drill fired" % o.n
+			else:
+				label = "%s · %s %s" % [o.n, D.GUILDS[o.g].n.split(" ")[0], D.TNAME[o.t]]
 		var b = _btn(flow, label, func(): _cos(key, id), ok, not cur, true)
 		if cur:
 			b.text = "› " + label

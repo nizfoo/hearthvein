@@ -53,7 +53,7 @@ func _draw() -> void:
 		if sg != null:
 			draw_texture_rect(sg, Rect2(st.pos - Vector2(150, 150), Vector2(300, 300)), false, Color(1, 1, 1, 0.8 + 0.2 * sin(t * 1.5)))
 		if st.id == "hold":
-			halo(st.pos, 110, D.AMBER, 0.55 + 0.1 * sin(t * 2))
+			halo(st.pos, 110 * (0.75 + 0.25 * g.story.brann_light()), D.AMBER, (0.55 + 0.1 * sin(t * 2)) * g.story.brann_light())
 			halo(st.pos, 40, Color("fff1cf"), 0.8)
 		else:
 			halo(st.pos, 95, D.RED, 0.5 + 0.12 * sin(t * 3))
@@ -107,6 +107,9 @@ func _draw() -> void:
 	if g.beam != null:
 		line_halo(g.beam.pp, g.ship.pos, Color(0.35, 0.95, 1.0), 22, 0.2 * g.beam.k)
 		halo(g.beam.pp, 40, Color(0.35, 0.95, 1.0), 0.6 * g.beam.k)
+	for e in g.story.echoes:
+		if view.grow(100).has_point(e.pos):
+			halo(e.pos, 70, D.MINT if not e.heard else D.BRASS, (0.35 + 0.2 * sin(t * 2.0 + e.ang * 3.0)) if not e.heard else 0.12)
 	# hazards
 	if g.well != null and view.grow(300).has_point(g.well.pos):
 		halo(g.well.pos, 160, D.VIOLET, 0.35)

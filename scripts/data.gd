@@ -34,6 +34,7 @@ const XTRA := {
 	"sc": {"n": "Salvage scrap", "col": Color("8f969f"), "price": 8},
 	"cp": {"n": "Salvaged component", "col": Color("4dffb5"), "price": 90},
 	"rl": {"n": "Ancestor relic", "col": Color("f2dc8c"), "price": 160},
+	"dc": {"n": "Data-core", "col": Color("9fe8ff"), "price": 0},
 }
 const ING := {
 	"fi": {"n": "Ferrite ingot", "col": Color("e4dfd2"), "price": 14},
@@ -131,6 +132,7 @@ const TRL := {
 	"pr": {"n": "Hearthfire gold", "col": Color("ffdc78"), "g": "pr", "t": 3},
 	"fw": {"n": "Forge sparks", "col": Color("ff603c"), "g": "fw", "t": 3},
 	"sl": {"n": "Starlight", "col": Color("8cc3ff"), "g": "sl", "t": 3},
+	"choir": {"n": "Choir-touched", "col": Color("4dffb5"), "echoes": 20},
 }
 const SPECS := [
 	{"id": "prSteady", "g": "pr", "t": 2, "n": "Steady lens", "d": "Stress spikes hit half as hard.", "c": {"cr": 500, "ci": 6}},

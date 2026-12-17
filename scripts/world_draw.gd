@@ -11,6 +11,7 @@ const ART = preload("res://scripts/art.gd")
 var hold_runes: PackedVector2Array
 var smelt_runes: PackedVector2Array
 var drill_runes: PackedVector2Array
+var echo_runes: PackedVector2Array
 
 func _ready() -> void:
 	soft = preload("res://scripts/glow_draw.gd").make_dot(256)
@@ -19,6 +20,12 @@ func _ready() -> void:
 	hold_runes = ART.rune_ring(79.0, 26, 4.2, 7)
 	smelt_runes = ART.rune_ring(50.0, 16, 4.0, 19)
 	drill_runes = ART.rune_ring(24.0, 10, 3.0, 31)
+	# a vertical column of glyphs down the slab
+	echo_runes = PackedVector2Array()
+	var gl = ART.glyphs(5, 77)
+	for i in 5:
+		for p in gl[i]:
+			echo_runes.append(Vector2(p.x * 3.0, -20 + i * 10 + p.y * 3.6))
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	nebulae = [
 		{"p": Vector2(0.85, 0.15), "r": 360.0, "c": Color("1b6f86")},
@@ -37,6 +44,9 @@ func _draw() -> void:
 	for st in D.STA:
 		if absf(st.pos.x - cpos.x) < g.W / 2 + 260 and absf(st.pos.y - cpos.y) < g.H / 2 + 260:
 			_station(st)
+	for e in g.story.echoes:
+		if absf(e.pos.x - cpos.x) < g.W / 2 + 80 and absf(e.pos.y - cpos.y) < g.H / 2 + 80:
+			_echo_stone(e)
 	for py in g.pylons:
 		if absf(py.pos.x - cpos.x) < g.W / 2 + 320 and absf(py.pos.y - cpos.y) < g.H / 2 + 320:
 			_pylon(py)
@@ -320,8 +330,11 @@ func _station(st: Dictionary) -> void:
 		draw_arc(Vector2.ZERO, 79, 0, TAU, 72, Color(0.08, 0.07, 0.05), 13.0)
 		draw_multiline(hold_runes, D.glow(D.MINT, 1.3, 0.55 + 0.25 * sin(t * 1.3)), 1.3)
 		draw_set_transform(st.pos, 0)
-		_soft(Vector2.ZERO, 60, Color(1.0, 0.62, 0.2), 0.8)
-		_soft(Vector2.ZERO, 26 + 2 * sin(t * 2), Color("fff1cf"), 1.0)
+		# Old Brann: dim at the start, brighter with every drill stage
+		var bl: float = g.story.brann_light()
+		var flick = 1.0 - 0.12 * (1.0 - bl) * (0.5 + 0.5 * sin(t * 7.3) * sin(t * 2.9))
+		_soft(Vector2.ZERO, 60 * (0.7 + 0.3 * bl), Color(1.0, 0.62, 0.2), 0.8 * bl * flick)
+		_soft(Vector2.ZERO, (18 + 8 * bl) + 2 * sin(t * 2), Color("fff1cf"), (0.55 + 0.45 * bl) * flick)
 		_core_rings(t, D.AMBER, 34.0)
 	else:
 		_soft(Vector2.ZERO, 210, Color(1.0, 0.24, 0.18), 0.16)
@@ -360,6 +373,27 @@ func _station(st: Dictionary) -> void:
 		_text_c(Vector2.from_angle(a) * (D.PORT_R + 48) + Vector2(0, 4), "ABC"[i], 12, D.BRASS)
 	_text_c(Vector2(0, -150), st.n, 14, st.col)
 	draw_set_transform(Vector2.ZERO, 0)
+
+## A Forebear echo-stone: a tall carved slab with a rune seam that sings mint until it has been heard.
+func _echo_stone(e: Dictionary) -> void:
+	var t: float = g.t_now
+	var col = D.MINT if not e.heard else D.BRASS
+	var k = 0.55 + 0.45 * sin(t * 2.0 + e.ang * 3.0) if not e.heard else 0.35
+	draw_set_transform(e.pos, e.ang)
+	var slab = PackedVector2Array([Vector2(-9, -30), Vector2(9, -30), Vector2(13, -22), Vector2(13, 24), Vector2(7, 32), Vector2(-7, 32), Vector2(-13, 24), Vector2(-13, -22)])
+	draw_colored_polygon(slab, Color("1a1916"))
+	var hi = PackedVector2Array([Vector2(-9, -30), Vector2(9, -30), Vector2(13, -22), Vector2(-13, -22)])
+	draw_colored_polygon(hi, Color("2c2a25"))
+	slab.append(slab[0])
+	draw_polyline(slab, Color("4a453b"), 1.5)
+	draw_multiline(echo_runes, D.glow(col, 1.2 + 0.8 * k, 0.4 + 0.6 * k), 1.2)
+	draw_set_transform(Vector2.ZERO, 0)
+	if not e.heard:
+		var d: float = g.ship.pos.distance_to(e.pos)
+		if d < 220:
+			draw_arc(e.pos, 120, 0, TAU, 64, Color(0.3, 1, 0.71, 0.12 + 0.1 * k), 1.5)
+		if e.sc > 0:
+			draw_arc(e.pos, 48, -PI / 2, -PI / 2 + TAU * e.sc, 48, D.glow(D.MINT, 1.6), 3.0)
 
 ## The deep-void drill beside the Hold. Each finished stage adds a visible layer; at 6 it fires.
 func _drill() -> void:

@@ -54,6 +54,7 @@ var pwr_id = -1
 var keys = {}
 
 func _ready() -> void:
+	story.g = self
 	randomize()
 	for k in D.ALL:
 		cargo[k] = 0
@@ -125,6 +126,7 @@ func _build_scene() -> void:
 # ------------------------------------------------------------------ helpers
 var grain: ColorRect
 var title
+var story = preload("res://scripts/story.gd").new()
 
 ## The title screen hands over: straight into the guided first flight, or into the Hold.
 func title_done(tutorial: bool) -> void:
@@ -641,6 +643,7 @@ func update(dt: float) -> void:
 
 	_hazards(dt)
 	_track_tick(dt)
+	story.update(dt)
 	_chunks(dt)
 	_sublimate(dt)
 	_tutorial(dt)
@@ -918,9 +921,11 @@ func _salvage(dt: float, full: bool) -> void:
 					p.got = true
 					var a = randf() * TAU
 					var relic: bool = w.get("relic", false) and randf() < 0.55
-					chunks.append({"t": "rl" if relic else "cp", "n": 1, "pos": pw, "vel": Vector2.from_angle(a) * 25, "ang": 0.0, "spin": randf_range(-2, 2)})
-					fx.burst(pw, D.glow(D.MAT["rl" if relic else "cp"].col, 2.5), 24, 60, 1.0, 2.5)
-					core("An Ancestor relic, still warm. Grab it." if relic else "A component broke loose. Grab it.")
+					var dcore: bool = not relic and story.wants_datacore()
+					var kind = "dc" if dcore else ("rl" if relic else "cp")
+					chunks.append({"t": kind, "n": 1, "pos": pw, "vel": Vector2.from_angle(a) * 25, "ang": 0.0, "spin": randf_range(-2, 2)})
+					fx.burst(pw, D.glow(D.MAT[kind].col, 2.5), 24, 60, 1.0, 2.5)
+					core("A data-core, intact. Grab it." if dcore else ("An Ancestor relic, still warm. Grab it." if relic else "A component broke loose. Grab it."))
 	if not sal_on:
 		s_heat = maxf(0.0, s_heat - 30 * (1 + 0.3 * lvs) * dt * (0.5 if hz == "cold" else 1.0))
 	s_lock = maxf(0.0, s_lock - dt)
@@ -1172,6 +1177,12 @@ func _chunks(dt: float) -> void:
 		c.vel *= exp(-0.3 * dt)
 		c.pos += c.vel * dt
 		c.ang += c.spin * dt
+		if d < 22 and c.t == "dc":
+			story.pick_datacore()
+			fx.pickup(c.pos, D.MAT.dc.col)
+			chunks.remove_at(i)
+			i -= 1
+			continue
 		if d < 22:
 			if fl:
 				if not warn_full:
@@ -1187,6 +1198,7 @@ func _chunks(dt: float) -> void:
 				A.play("pickup", -6.0, {"fe": 0.8, "co": 1.0, "vg": 1.26, "lu": 1.4, "th": 1.12, "ri": 1.5, "sc": 0.7, "cp": 1.12}.get(c.t, 1.0) * randf_range(0.97, 1.03))
 				if c.t == "cp":
 					ev("comp")
+				story.on_pickup(c.t)
 				if c.n <= 0:
 					chunks.remove_at(i)
 		i -= 1
@@ -1311,12 +1323,13 @@ func dock(st: Dictionary) -> void:
 		if k in D.RAW:
 			S.d.mined += cargo[k]
 		cargo[k] = 0
+	var notes = story.on_dock_hold()
 	S.persist()
 	var parts = []
 	for k in D.ALL:
 		if got[k] > 0:
 			parts.append("%d %s" % [got[k], D.MAT[k].n])
-	run_log = tut_msg + ("Unloaded %s into guild stores." % ", ".join(parts) if parts.size() > 0 else "Docked with an empty hold.") + (" " + cm if cm != "" else "")
+	run_log = tut_msg + ("Unloaded %s into guild stores." % ", ".join(parts) if parts.size() > 0 else "Docked with an empty hold.") + (" " + cm if cm != "" else "") + ("" if notes.is_empty() else " " + " ".join(notes))
 	ui.open_station()
 
 func undock() -> void:
@@ -1367,6 +1380,7 @@ func launch() -> void:
 	var lines = ["Fresh sector charted. Richer rock lies farther out.", "The Ancestors favour the patient miner.", "Mind the stress band, prospector.", "Sector mapped. Voidglass reads strongest at the fringe."]
 	core("Systems online. Tap an asteroid to mine it or a wreck to salvage it, slide power to cut. Line up with a docking port and its tractor beam pulls you in." if int(S.d.runs) == 1 else lines[int(S.d.runs) % 4])
 	_gen_hazards()
+	story.on_launch(biome)
 	if biome != "hearth":
 		core("%s. %s" % [D.BIOMES[biome].n, D.BIOMES[biome].d])
 	if not S.d.get("tut_done", false):

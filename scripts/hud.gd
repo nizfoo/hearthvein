@@ -157,6 +157,10 @@ func _draw() -> void:
 		draw_rect(Rect2(mc + r.pos * sc_m - Vector2(1, 1), Vector2(2, 2)), D.ORE[r.t].col if r.scanned else Color("8a8478"))
 	if g.well != null:
 		draw_circle(mc + g.well.pos * sc_m, 3.5, D.VIOLET)
+	for e in g.story.echoes:
+		if not e.heard:
+			var mp = mc + e.pos * sc_m
+			draw_colored_polygon(PackedVector2Array([mp + Vector2(0, -3.5), mp + Vector2(2.5, 0), mp + Vector2(0, 3.5), mp + Vector2(-2.5, 0)]), D.MINT)
 	for py in g.pylons:
 		draw_rect(Rect2(mc + py.pos * sc_m - Vector2(1.5, 1.5), Vector2(3, 3)), Color("ff5a3c"))
 	for c in g.chunks:
@@ -167,8 +171,20 @@ func _draw() -> void:
 	if g.biome != "hearth":
 		_txt(Vector2(mm.position.x, mm.end.y + 14), D.BIOMES[g.biome].n, 11, D.BIOMES[g.biome].col)
 
-	# ---- active contracts
-	var i = 0
+	# ---- story contracts first, then guild contracts (below the biome name when there is one)
+	var i = 1 if g.biome != "hearth" else 0
+	if g.tut < 0:
+		for q in g.story.active_quests():
+			if i >= 1:
+				break
+			var need = q.need
+			var prog = g.story.quest_prog(q)
+			var tq = "Story · %s %d/%d" % [q.n, prog, need]
+			if q.kind == "heart" and g.story.heart_sc > 0:
+				tq = "Story · scanning the heart %d%%" % roundi(g.story.heart_sc * 100)
+			draw_rect(Rect2(12, 180 + i * 15, 3, 10), Color("f0c674"))
+			_txt(Vector2(19, 189 + i * 15), tq, 11, Color("f0c674"))
+			i += 1
 	for c in S.d.active:
 		if i >= 3:
 			break
@@ -181,6 +197,18 @@ func _draw() -> void:
 		draw_rect(Rect2(12, 180 + i * 15, 3, 10), D.GUILDS[c.g].col)
 		_txt(Vector2(19, 189 + i * 15), t, 11, ink8)
 		i += 1
+
+	# ---- echo-stone hint
+	if g.tut < 0:
+		for e in g.story.echoes:
+			if not e.heard and g.ship.pos.distance_to(e.pos) < 220:
+				var msg = "Listening…" if e.sc > 0.05 else "Echo-stone. Fly close and hold still to listen"
+				var tw = D.font_body.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 24
+				var r = Rect2(W / 2 - tw / 2 - 20, H - 186, tw, 28)
+				draw_rect(r, Color(0.02, 0.04, 0.03, 0.85))
+				draw_rect(r, Color(0.3, 1, 0.71, 0.6), false, 1.0)
+				_txt(Vector2(r.get_center().x, r.position.y + 19), msg, 14, D.MINT, 1)
+				break
 
 	# ---- resource tracker: the strip right of the minimap, clear of messages and station labels
 	if g.tut < 0 and S.d.track.size() > 0:
