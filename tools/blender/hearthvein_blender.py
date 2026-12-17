@@ -40,11 +40,11 @@ PALETTE = [
     ("Steel", "262a30", dict(metallic=0.6, roughness=0.45)),
     ("Old brass", "3b2f1d", dict(metallic=0.8, roughness=0.5)),
     ("Brass", "c99b4a", dict(metallic=1.0, roughness=0.35)),
-    ("Glow Hearth amber", "ffab2e", dict(glow=6.0)),
-    ("Glow Rune mint", "4dffb5", dict(glow=5.0)),
-    ("Glow Ember red", "ff3d2e", dict(glow=6.0)),
-    ("Glow Scan cyan", "38e1ff", dict(glow=5.0)),
-    ("Glow Void violet", "a46bff", dict(glow=5.0)),
+    ("Glow Hearth amber", "ffab2e", dict(glow=2.5)),
+    ("Glow Rune mint", "4dffb5", dict(glow=2.0)),
+    ("Glow Ember red", "ff3d2e", dict(glow=2.5)),
+    ("Glow Scan cyan", "38e1ff", dict(glow=2.0)),
+    ("Glow Void violet", "a46bff", dict(glow=2.0)),
 ]
 
 
@@ -216,8 +216,8 @@ def starter_ship(scene):
     col = _collection(scene, "Hearthvein asset")
     _box("Hull", (40, 20, 8), (0, 0, 0), m["Steel"], 1.2, col)
     _box("Prow armour", (12, 14, 7), (22, 0, 0.5), m["Old brass"], 1.5, col)
-    _box("Laser emitter", (8, 3, 3), (30, 0, 2), m["Brass"], 0.4, col)
-    _box("Laser lens", (1.2, 2.2, 2.2), (34.2, 0, 2), m["Glow Scan cyan"], 0.2, col)
+    _box("Laser emitter", (5, 3, 3), (27.5, 0, 2), m["Brass"], 0.4, col)
+    _box("Laser lens", (1.2, 2.2, 2.2), (30.4, 0, 2), m["Glow Scan cyan"], 0.2, col)
     for s in (-1, 1):
         _cyl("Cargo pod", 4.0, 22, (-2, 13.5 * s, -1), (0, math.pi / 2, 0), m["Basalt"], col)
         _box("Pod strut", (3, 4, 2), (-2, 10 * s, 0), m["Old brass"], 0.3, col)
