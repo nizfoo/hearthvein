@@ -754,22 +754,34 @@ def pass_look():
 
 setup_cycles()
 MN, MI, MD, DEPTH_MR = pass_mats()
-for t in TIERS:
-    clear_ship()
-    build(t)
-    print("tier", t, "objects", len(SHIP.objects))
-    for vn, v in VIEWS.items():
-        place(v)
-        beauty_look()
-        vl.material_override = None
-        r.filepath = os.path.join(OUT, f"t{t}_{vn}_beauty.png")
-        bpy.ops.render.render(write_still=True)
-        pass_look()
-        DEPTH_MR.inputs[1].default_value, DEPTH_MR.inputs[2].default_value = v["depth"]
-        for pn, pm in (("norm", MN), ("id", MI), ("depth", MD)):
-            vl.material_override = pm
-            r.filepath = os.path.join(OUT, f"t{t}_{vn}_{pn}.png")
-            bpy.ops.render.render(write_still=True)
-        vl.material_override = None
-        print("rendered", t, vn, flush=True)
+
+
+def main():
+  for t in TIERS:
+      clear_ship()
+      build(t)
+      print("tier", t, "objects", len(SHIP.objects))
+      for vn, v in VIEWS.items():
+          place(v)
+          beauty_look()
+          vl.material_override = None
+          r.filepath = os.path.join(OUT, f"t{t}_{vn}_beauty.png")
+          bpy.ops.render.render(write_still=True)
+          pass_look()
+          DEPTH_MR.inputs[1].default_value, DEPTH_MR.inputs[2].default_value = v["depth"]
+          for pn, pm in (("norm", MN), ("id", MI), ("depth", MD)):
+              vl.material_override = pm
+              r.filepath = os.path.join(OUT, f"t{t}_{vn}_{pn}.png")
+              bpy.ops.render.render(write_still=True)
+          vl.material_override = None
+          print("rendered", t, vn, flush=True)
 print("done")
+
+
+import traceback
+try:
+    main()
+except Exception:
+    with open(os.path.join(OUT, "error.txt"), "w") as f:
+        f.write(traceback.format_exc())
+    raise
