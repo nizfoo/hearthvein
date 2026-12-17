@@ -44,8 +44,8 @@ def sun(nm, d, e, c):
     ob.rotation_euler = Vector(d).normalized().to_track_quat("-Z", "Y").to_euler()
 
 
-sun("Key", (1.0, -1.0, -1.1), 3.2, (1.0, 0.95, 0.88))
-sun("Rim", (-1.2, 1.0, -0.5), 0.8, (0.45, 0.6, 1.0))
+sun("Key", (1.0, -0.8, -0.5), 3.4, (1.0, 0.93, 0.84))
+sun("Rim", (-1.2, 1.0, -0.35), 1.4, (0.4, 0.62, 1.0))
 
 
 # ---------------------------------------------------------------- materials
@@ -120,7 +120,7 @@ for n in list(INK.node_tree.nodes):
     INK.node_tree.nodes.remove(n)
 _o = INK.node_tree.nodes.new("ShaderNodeOutputMaterial")
 _e = INK.node_tree.nodes.new("ShaderNodeEmission")
-_e.inputs[0].default_value = (0.008, 0.007, 0.012, 1)
+_e.inputs[0].default_value = (0.045, 0.022, 0.012, 1)
 INK.node_tree.links.new(_e.outputs[0], _o.inputs["Surface"])
 INK.use_backface_culling = True
 
@@ -131,11 +131,11 @@ M = {
     "basalt": toon("Basalt", "5e554b", grit=0.4),
     "rock": toon("Rock", "8c7863", grit=0.45, bands=(0.25, 0.62, 1.12)),
     "rock2": toon("Rock dark", "675a4d", grit=0.45, bands=(0.25, 0.62, 1.12)),
-    "amber": toon("Glow amber", "ffab2e", glow=4.0),
-    "mint": toon("Glow mint", "4dffb5", glow=3.0),
-    "ore": toon("Glow ore", "ff8a3d", glow=5.0),
-    "cyan": toon("Glow cyan", "38e1ff", glow=4.0),
-    "core": toon("Glow core", "fff1cf", glow=6.0),
+    "amber": toon("Glow amber", "ffab2e", glow=1.6),
+    "mint": toon("Glow mint", "4dffb5", glow=1.4),
+    "ore": toon("Glow ore", "ff7a2e", glow=1.8),
+    "cyan": toon("Glow cyan", "38e1ff", glow=1.6),
+    "core": toon("Glow core", "fff1cf", glow=2.2),
 }
 
 
@@ -181,16 +181,16 @@ def cyl(rad, depth, loc, rot, mat, verts=24, outline=1.4):
 def rock(rad, loc, mat, seams=0, seed=1):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=rad, location=loc)
     ob = bpy.context.active_object
-    ob.scale = (1.0, random.uniform(0.75, 1.0), 0.6)
+    ob.scale = (1.0, random.uniform(0.8, 1.0), 0.85)
     tex = bpy.data.textures.new("rk%d" % seed, "CLOUDS")
     tex.noise_scale = rad * 0.35
     d = ob.modifiers.new("Lumps", "DISPLACE")
     d.texture = tex
-    d.strength = rad * 0.35
+    d.strength = rad * 0.5
     d.mid_level = 0.5
     ob.rotation_euler = (random.uniform(0, 0.4), random.uniform(0, 0.4), random.uniform(0, 6.28))
     bpy.ops.object.shade_flat()
-    place(ob, mat, 2.2)
+    place(ob, mat, 3.2)
     # glowing ore seams: thin jagged ribbons across the top
     for i in range(seams):
         a = random.uniform(0, 6.28)
@@ -229,7 +229,7 @@ for kind, args in [("box", ((40, 20, 8), (0, 0, 0), M["steel"], 1.2)), ("box", (
                    ("box", ((2, 6, 0.8), (13.2, 0, 5.6), M["amber"], 0.2)), ("box", ((24, 1.6, 0.8), (-2, 0, 4.4), M["mint"], 0.1))]:
     size, loc, mat, bev = args
     p = S(loc[0], loc[1])
-    box(size, (p[0], p[1], loc[2] + 20), mat, bev, (0, 0, ship_rot), outline=0 if mat in (M["amber"], M["mint"]) else 1.2)
+    box(size, (p[0], p[1], loc[2] + 20), mat, bev, (0, 0, ship_rot), outline=0 if mat in (M["amber"], M["mint"]) else 1.8)
 for s in (-1, 1):
     p = S(-2, 13.5 * s)
     cyl(4.0, 22, (p[0], p[1], 19), (0, math.pi / 2, ship_rot), M["basalt"], outline=1.2)
