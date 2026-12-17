@@ -225,16 +225,16 @@ def make_mats(tier):
     return {
         "frame": worn("Frame", "3b4148", metal=0.55, rough=0.5, chips=0.4, soot=0.4),
         "dark": worn("Dark metal", "1f2226", metal=0.8, rough=0.45, wear="7d858e", chips=0.2, grime=0.6),
-        "paint": worn("Guild paint", "b5452a" if lodge else "c07a2a", rough=0.6, chips=0.35 if lodge else 0.75,
+        "paint": worn("Guild paint", "7c2a1d" if lodge else "c07a2a", rough=0.6, chips=0.35 if lodge else 0.75,
                       edge=0.7 if lodge else 1.0, soot=0.25 if lodge else 0.45, panels=True),
-        "paint2": worn("Guild paint plain", "b5452a" if lodge else "c07a2a", rough=0.6, chips=0.35 if lodge else 0.75,
+        "paint2": worn("Guild paint plain", "7c2a1d" if lodge else "c07a2a", rough=0.6, chips=0.35 if lodge else 0.75,
                        edge=0.7 if lodge else 1.0, soot=0.25 if lodge else 0.45),
         "primer": worn("Primer", "6b7262", rough=0.7, chips=0.9, soot=0.5),
         "hazard": worn("Hazard", "d9a520", rough=0.6, chips=0.8, stripes=("e0ab22", "17140f")),
         "brass": worn("Brass", "c8913f", metal=1.0, rough=0.32, wear="f3d08a", chips=0.0, grime=0.85, soot=0.2),
         "rubber": worn("Rubber", "17181a", rough=0.85, wear="2c2e31", chips=0.0, grime=0.3, soot=0.0),
         "stencil": worn("Stencil", "e4dcc8", rough=0.6, chips=0.9, soot=0.3),
-        "glass": glass("Canopy", "0d1116", "ff9a3a", 0.5),
+        "glass": glass("Canopy", "1d3a48", "ffb060", 0.12),
         "cryo": glass("Cryo", "0e2a33", "5fe6ff", 1.6),
         "amber": glow("Glow amber", "ffab2e", 7.0),
         "fire": glow("Glow fire", "ffc46a", 9.0),
@@ -699,8 +699,8 @@ r.image_settings.file_format = "PNG"
 r.image_settings.color_mode = "RGBA"
 
 VIEWS = {
-    "top": dict(res=(1200, 1200), scale=78, loc=(3, 0, 200), rot=(0, 0, -math.pi / 2), depth=(185, 215)),
-    "q": dict(res=(1600, 1200), scale=78, el=50, az=-42, dist=200, target=(3, -1, 0), depth=(165, 235)),
+    "top": dict(res=(1200, 1200), scale=86, loc=(1.0, 0, 200), rot=(0, 0, -math.pi / 2), depth=(185, 215)),
+    "q": dict(res=(1600, 1200), scale=70, el=50, az=-42, dist=200, target=(3, -1, 0), depth=(165, 235)),
 }
 
 
