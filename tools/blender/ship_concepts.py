@@ -666,6 +666,7 @@ def place(v):
 
 def _emit_mat(name):
     m, nt = _nt(name)
+    m.use_fake_user = True
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     em = nt.nodes.new("ShaderNodeEmission")
     nt.links.new(em.outputs[0], out.inputs["Surface"])
