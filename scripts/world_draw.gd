@@ -682,7 +682,9 @@ func _wreck(w: Dictionary) -> void:
 		var rect = Rect2(p.lp - Vector2(h, h), Vector2(h * 2, h * 2))
 		draw_rect(rect, Color("3a3d42"), false, 1.0)
 		if p.hp > 0:
-			var pt: Texture2D = ART.tex("wrecks/plate_%s_%d" % ["inner" if p.inner else "outer", absi(int(p.lp.x * 7 + p.lp.y * 13 + w.R)) % 4])
+			# one paint scheme per wreck for its outer plates; inner framing varies plate to plate
+			var vi: int = absi(int(p.lp.x * 7 + p.lp.y * 13)) % 4 if p.inner else absi(String(w.name).hash()) % 4
+			var pt: Texture2D = ART.tex("wrecks/plate_%s_%d" % ["inner" if p.inner else "outer", vi])
 			if pt != null:
 				draw_texture_rect(pt, rect, false, Color(1, 1, 1, 0.35 + 0.65 * p.hp))
 			else:
