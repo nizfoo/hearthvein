@@ -751,10 +751,13 @@ func _tx_entry(parent: Node, tx: Dictionary, w: float) -> void:
 	var pt: Texture2D = ART.tex("portraits/" + tx.who)
 	if pt != null:
 		var frame = PanelContainer.new()
-		frame.add_theme_stylebox_override("panel", _sb(Color("0b0a08"), 4, who.col))
+		var fs = _sb(Color("0b0a08"), 4, who.col)
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			fs.set_content_margin(side, 2)
+		frame.add_theme_stylebox_override("panel", fs)
 		var tr = TextureRect.new()
 		tr.texture = pt
-		tr.custom_minimum_size = Vector2(76, 76)
+		tr.custom_minimum_size = Vector2(84, 84)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		frame.add_child(tr)
