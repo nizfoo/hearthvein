@@ -611,6 +611,7 @@ func _contribute() -> void:
 
 # ---------------------------------------------------------------- story at the Hold
 const LORE = preload("res://scripts/lore.gd")
+const ART = preload("res://scripts/art.gd")
 
 func _story_contracts() -> void:
 	var qs = g.story.active_quests()
@@ -664,19 +665,16 @@ func _voice(tx: Dictionary) -> String:
 # ---------------------------------------------------------------- transmission card
 var tx_card: Control
 
+## Every waiting transmission on one card, oldest first, scrolling if it runs long; one Continue clears them all.
 func _show_inbox() -> void:
 	if tx_card != null:
 		tx_card.queue_free()
 		tx_card = null
-	if S.d.inbox.is_empty():
+	var ids: Array = S.d.inbox.filter(func(i): return LORE.TX.has(i))
+	if ids.is_empty():
+		S.d.inbox.clear()
 		return
-	var id: String = S.d.inbox[0]
-	if not LORE.TX.has(id):
-		S.d.inbox.pop_front()
-		_show_inbox()
-		return
-	var tx: Dictionary = LORE.TX[id]
-	var who: Dictionary = LORE.WHO[tx.who]
+	var first: Dictionary = LORE.TX[ids[0]]
 	tx_card = Control.new()
 	tx_card.set_anchors_preset(Control.PRESET_FULL_RECT)
 	tx_card.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -690,34 +688,85 @@ func _show_inbox() -> void:
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tx_card.add_child(cc)
 	var pc = PanelContainer.new()
-	var ps = _sb(Color("120f0c"), 6, who.col)
+	var ps = _sb(Color("120f0c"), 6, LORE.WHO[first.who].col)
 	ps.border_width_left = 4
-	ps.content_margin_left = 20
-	ps.content_margin_right = 18
-	ps.content_margin_top = 16
-	ps.content_margin_bottom = 16
+	ps.content_margin_left = 16
+	ps.content_margin_right = 16
+	ps.content_margin_top = 14
+	ps.content_margin_bottom = 14
 	pc.add_theme_stylebox_override("panel", ps)
-	pc.custom_minimum_size = Vector2(minf(size.x - 36, 340), 0)
+	var w = minf(size.x - 28, 360)
+	pc.custom_minimum_size = Vector2(w, 0)
 	cc.add_child(pc)
 	var v = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
-	_lbl(v, "INCOMING TRANSMISSION" if tx.who != "brann" and tx.who != "choir" else "THE CORE STIRS", 12, D.DIM, true)
-	_lbl(v, who.n, 22, who.col, true)
-	_lbl(v, who.role, 12, D.DIM)
-	var body = _lbl(v, _voice(tx), 16, D.INK if not tx.who in ["brann", "choir"] else Color(1, 0.95, 0.82))
-	body.custom_minimum_size.x = pc.custom_minimum_size.x - 40
-	var more: int = S.d.inbox.size() - 1
+	var core_only = ids.all(func(i): return LORE.TX[i].who in ["brann", "choir"])
+	_lbl(v, ("THE CORE STIRS" if core_only else "INCOMING TRANSMISSION") + (" · %d" % ids.size() if ids.size() > 1 else ""), 12, D.DIM, true)
+	var sc = ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var list = VBoxContainer.new()
+	list.add_theme_constant_override("separation", 14)
+	list.custom_minimum_size.x = w - 36
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(list)
+	for i in ids.size():
+		if i > 0:
+			var sep = ColorRect.new()
+			sep.color = Color(1, 1, 1, 0.08)
+			sep.custom_minimum_size = Vector2(0, 1)
+			list.add_child(sep)
+		_tx_entry(list, LORE.TX[ids[i]], w - 36)
 	var b = Button.new()
-	b.text = "Continue (%d more)" % more if more > 0 else "Continue"
+	b.text = "Continue"
 	b.custom_minimum_size = Vector2(0, 46)
 	b.pressed.connect(func():
 		A.play("click", -4.0)
-		S.d.inbox.pop_front()
+		S.d.inbox.clear()
 		S.persist()
 		_show_inbox())
 	v.add_child(b)
-	A.play("scan_done", -6.0, 0.7 if tx.who in ["brann", "choir"] else 1.0)
+	tx_scroll = sc
+	tx_list = list
+	_fit_tx.call_deferred()
+	if not get_tree().process_frame.is_connected(_fit_tx):
+		get_tree().process_frame.connect(_fit_tx, CONNECT_ONE_SHOT)
+	A.play("scan_done", -6.0, 0.7 if first.who in ["brann", "choir"] else 1.0)
+
+var tx_scroll: ScrollContainer
+var tx_list: Control
+
+## The scroll area takes what the messages need, up to most of the screen.
+func _fit_tx() -> void:
+	if is_instance_valid(tx_scroll) and is_instance_valid(tx_list):
+		tx_scroll.custom_minimum_size.y = minf(tx_list.get_combined_minimum_size().y, size.y * 0.62)
+
+## One speaker's message: portrait (art/portraits/<who>.png) beside name, role and text.
+func _tx_entry(parent: Node, tx: Dictionary, w: float) -> void:
+	var who: Dictionary = LORE.WHO[tx.who]
+	var head = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	parent.add_child(head)
+	var pt: Texture2D = ART.tex("portraits/" + tx.who)
+	if pt != null:
+		var frame = PanelContainer.new()
+		frame.add_theme_stylebox_override("panel", _sb(Color("0b0a08"), 4, who.col))
+		var tr = TextureRect.new()
+		tr.texture = pt
+		tr.custom_minimum_size = Vector2(76, 76)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		frame.add_child(tr)
+		head.add_child(frame)
+	var names = VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(names)
+	_lbl(names, who.n, 20, who.col, true)
+	_lbl(names, who.role, 12, D.DIM)
+	var body = _lbl(parent, _voice(tx), 16, D.INK if not tx.who in ["brann", "choir"] else Color(1, 0.95, 0.82))
+	body.custom_minimum_size.x = w
 
 func _cycle_gfx() -> void:
 	var cur = g.GFX.find(S.d.get("gfx", "balanced"))
