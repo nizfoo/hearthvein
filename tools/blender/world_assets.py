@@ -32,8 +32,8 @@ for ob in RIG.objects:
         ob.rotation_euler = Vector(d).normalized().to_track_quat("-Z", "Y").to_euler()
 
 M = make_mats(1, paint_hex="7a3a24")
-M["basalt"] = worn("Basalt", "2c2926", rough=0.85, wear="5d5850", chips=0.35, grime=0.8, soot=0.3, panels=True)
-M["basalt2"] = worn("Basalt plain", "34302b", rough=0.85, wear="6a645a", chips=0.3, grime=0.8, soot=0.2)
+M["basalt"] = worn("Basalt", "201e1b", rough=0.85, wear="5d5850", chips=0.35, grime=0.8, soot=0.3, panels=True)
+M["basalt2"] = worn("Basalt plain", "282521", rough=0.85, wear="6a645a", chips=0.3, grime=0.8, soot=0.2)
 M["oxblood"] = worn("Oxblood", "3e1510", rough=0.6, chips=0.5, panels=True)
 M["stone"] = worn("Forebear stone", "3a3833", rough=0.9, wear="77736a", chips=0.25, grime=0.9, soot=0.0)
 M["pink"] = glow("Glow pink", "ff4fa3", 4.0)
