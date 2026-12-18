@@ -365,6 +365,7 @@ def main():
             print("rendered", pid, l, flush=True)
     clear(PART)
     META["disc_box"] = DISC_BOX
+    META["ppu"] = PPU
     with open(os.path.join(OUT, "ship_meta.json"), "w") as f:
         json.dump(META, f, indent=1)
     print("done")
