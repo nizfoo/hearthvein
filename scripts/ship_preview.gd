@@ -31,13 +31,15 @@ func _draw() -> void:
 		if S.spec(x.id):
 			specs.append(D.GUILDS[x.g].col)
 	st["specs"] = specs
-	var sc = minf(size.x / 140.0, size.y / 110.0)
+	var sc = minf(size.x / 92.0, size.y / 62.0) if SHIP.sprites() else minf(size.x / 140.0, size.y / 110.0)
 	var a = -PI / 2 + 0.08 * sin(t * 0.7)
 	for e in SHIP.emitters(S.d.up, st):
 		var wp: Vector2 = c + (e[0] as Vector2).rotated(a) * sc
 		var r: float = e[1] * sc * 1.3
 		draw_texture_rect(soft, Rect2(wp - Vector2(r, r), Vector2(r * 2, r * 2)), false, Color(e[2].r, e[2].g, e[2].b, e[3] * 0.6))
-	draw_set_transform(c, a, Vector2(sc, sc))
+	var xf = Transform2D(a, Vector2(sc, sc), 0.0, c)
+	draw_set_transform_matrix(xf)
+	st["xf"] = xf
 	SHIP.draw(self, S.d.up, D.LIV[S.d.cos.liv].col, st)
 	draw_set_transform(Vector2.ZERO, 0)
 	if flash > 0:

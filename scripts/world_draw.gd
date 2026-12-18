@@ -704,8 +704,11 @@ func _beam(a: Vector2, b: Vector2, col: Color, k: float) -> void:
 	draw_circle(b, 4 + 3 * k, D.glow(D.WHITE_HOT, 3.0))
 
 func _ship() -> void:
-	draw_set_transform(g.ship.pos, g.ship.a, Vector2(g.SHIP_SCALE, g.SHIP_SCALE))
-	SHIP.draw(self, S.d.up, D.LIV[S.d.cos.liv].col, g.ship_state())
+	var xf = Transform2D(g.ship.a, Vector2(g.SHIP_SCALE, g.SHIP_SCALE), 0.0, g.ship.pos)
+	draw_set_transform_matrix(xf)
+	var st = g.ship_state()
+	st["xf"] = xf
+	SHIP.draw(self, S.d.up, D.LIV[S.d.cos.liv].col, st)
 	draw_set_transform(Vector2.ZERO, 0)
 
 func _tug() -> void:

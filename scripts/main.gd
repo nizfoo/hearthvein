@@ -148,12 +148,17 @@ func apply_gfx(q: String) -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.hvSetQuality && window.hvSetQuality('%s')" % q)
 
-const SHIP_SCALE = 0.7
+## The painted ship is drawn bigger so its detail reads on a phone; the coded fallback keeps the old size.
+var SHIP_SCALE: float = 1.3 if SHIP_ART.sprites() else 0.7
+## Camera zoom: close in while working, easing out a little at speed so you can see where you are going.
+const ZOOM_NEAR = 1.3
+const ZOOM_FAR = 1.08
+var zoom_now = ZOOM_NEAR
 const SHIP_ART = preload("res://scripts/ship_art.gd")
 
 ## Where the beam leaves the ship: the laser emitter tip, or the scraper disc.
 func muzzle(scrape: bool) -> Vector2:
-	var local = Vector2(24, 15) if scrape else Vector2(SHIP_ART.laser_tip(S.up("laser")), 0)
+	var local = SHIP_ART.scrape_point(S.up("scrape")) if scrape else Vector2(SHIP_ART.laser_tip(S.up("laser")), 0)
 	return ship.pos + local.rotated(ship.a) * SHIP_SCALE
 
 ## Everything the ship art needs to animate its modules.
@@ -435,6 +440,9 @@ func _process(delta: float) -> void:
 	world.visible = show_world
 	hud.visible = show_world and not title.visible
 	cam.position = ship.pos + Vector2(0, -30)
+	var zt = lerpf(ZOOM_NEAR, ZOOM_FAR, clampf((ship.vel.length() - 60.0) / 160.0, 0, 1)) if tow == null else ZOOM_FAR
+	zoom_now = lerpf(zoom_now, zt, 1.0 - exp(-dt * 1.5))
+	cam.zoom = Vector2(zoom_now, zoom_now)
 	if title.visible and docked:
 		# a slow drift around the Hold behind the title
 		cam.position = Vector2.from_angle(t_now * 0.05) * 30 + Vector2(0, -70)

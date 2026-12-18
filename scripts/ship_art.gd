@@ -1,7 +1,12 @@
 extends RefCounted
 const ART = preload("res://scripts/art.gd")
+const META = preload("res://scripts/ship_meta.gd")
 ## The player's ship, built from modules. Every upgrade line changes the silhouette.
-## Local space: nose points along +x, about 70 units long before scaling.
+## Local space: nose points along +x, about 60-70 units long before scaling.
+##
+## Two looks: painted sprites (art/ship/<part>_<level>_paint/_metal.png, rendered from Blender by
+## tools/blender/ship_parts.py, anchors in ship_meta.gd) when present, otherwise the coded drawing below.
+## Sprite parts stack back to front in ORDER; the paint layer is tinted with the livery colour.
 ##
 ## st (state) keys: t, speed (0..1), heat (0..1), heat_col, firing, scraping, scanning, vac, cargo (0..1), cargo_col, trail, specs (Array of Color)
 
@@ -24,15 +29,51 @@ static func _mirror(pts: Array) -> Array:
 		out.append(Vector2(v.x, -v.y))
 	return out
 
+## Back-to-front stacking of the sprite parts. "base" is the hull every ship has.
+const ORDER := ["thrust", "hold", "scrape", "base", "vac", "hull", "cryo", "tune", "stab", "scan", "laser"]
+
+static func sprites() -> bool:
+	return ART.tex("ship/base_0_metal") != null
+
+static func _lv(up: Dictionary, part: String) -> int:
+	return 0 if part == "base" else int(up.get(part, 0))
+
+static func _meta(d: Dictionary, lvl: int):
+	var best = null
+	for k in d.keys():
+		if int(k) <= lvl and (best == null or int(k) > best):
+			best = int(k)
+	if best == null:
+		best = d.keys().min()
+	return d[best]
+
 static func nozzles(lvl: int) -> Array:
+	if sprites():
+		return _meta(META.NOZZLES, lvl)
 	if lvl >= 2:
 		return [Vector2(-27, -10), Vector2(-27, -4), Vector2(-27, 4), Vector2(-27, 10)]
 	return [Vector2(-27, -7), Vector2(-27, 7)]
 
 static func laser_tip(lvl: int) -> float:
+	if sprites():
+		return _meta(META.TIP, lvl)
 	return [37.0, 41.0, 42.0, 46.0][clampi(lvl, 0, 3)]
 
+## Where the salvage cutter bites, in ship-local units.
+static func scrape_point(lvl: int) -> Vector2:
+	if sprites() and lvl > 0:
+		return _meta(META.DISC, lvl)[0]
+	return Vector2(24, 15)
+
+## Paint layers are rendered pale; this lifts the livery so the tinted result sits near its swatch.
+static func paint_tint(liv: Color) -> Color:
+	return Color(minf(liv.r * 1.18, 1.4), minf(liv.g * 1.18, 1.4), minf(liv.b * 1.18, 1.4), 1.0)
+
+## st may carry "xf": the Transform2D the caller set with draw_set_transform, so parts can spin about their own centre.
 static func draw(ci: CanvasItem, up: Dictionary, liv: Color, st: Dictionary) -> void:
+	if sprites():
+		_draw_sprites(ci, up, liv, st)
+		return
 	var t: float = st.get("t", 0.0)
 	var lv_laser: int = up.get("laser", 0)
 	var lv_hold: int = up.get("hold", 0)
@@ -220,24 +261,115 @@ static func draw(ci: CanvasItem, up: Dictionary, liv: Color, st: Dictionary) -> 
 		var y = -9.0 + (i / 3) * 18.0
 		_poly(ci, [Vector2(x - 1, y - 2), Vector2(x + 1.2, y), Vector2(x - 1, y + 2)], specs[i])
 
+static func _flames(ci: CanvasItem, up: Dictionary, st: Dictionary) -> void:
+	var spd: float = st.get("speed", 0.0)
+	if spd <= 0.08:
+		return
+	var lv: int = up.get("thrust", 0)
+	var trail: Color = st.get("trail", D.AMBER)
+	var bw = [1.5, 1.8, 1.7][clampi(lv, 0, 2)]
+	for n in nozzles(lv):
+		var ln = (5.0 + 12.0 * spd) * (1.0 + 0.15 * lv) * randf_range(0.85, 1.15)
+		_poly(ci, [n + Vector2(0, -bw), n + Vector2(-ln, 0), n + Vector2(0, bw)], Color(trail.r, trail.g, trail.b, 0.7))
+		_poly(ci, [n + Vector2(0, -bw * 0.45), n + Vector2(-ln * 0.45, 0), n + Vector2(0, bw * 0.45)], Color(1, 0.96, 0.88, 0.95))
+
+static func _draw_sprites(ci: CanvasItem, up: Dictionary, liv: Color, st: Dictionary) -> void:
+	var t: float = st.get("t", 0.0)
+	var rect: Rect2 = META.CANVAS
+	var tint = paint_tint(liv)
+	var heat_col: Color = st.get("heat_col", D.MINT)
+	var firing: bool = st.get("firing", false)
+	_flames(ci, up, st)
+	for part in ORDER:
+		var l = _lv(up, part)
+		var key = "ship/%s_%d" % [part, l]
+		var tm: Texture2D = ART.tex(key + "_metal")
+		if tm == null:
+			continue
+		var tp: Texture2D = ART.tex(key + "_paint")
+		if tp != null:
+			ci.draw_texture_rect(tp, rect, false, tint)
+		ci.draw_texture_rect(tm, rect, false)
+		if part == "scrape":
+			_disc(ci, l, st)
+	# --- live bits over the sprites
+	var lv_scan: int = up.get("scan", 0)
+	var dish = _meta(META.DISH, lv_scan)
+	if lv_scan >= 1:
+		var sw = t * (6.0 if st.get("scanning", false) else 0.8)
+		var dc: Vector2 = dish[0]
+		ci.draw_line(dc, dc + Vector2.from_angle(sw) * dish[1] * 0.9, D.glow(D.CYAN, 1.6) if st.get("scanning", false) else Color(0, 0, 0, 0.35), 0.9)
+	if st.get("scanning", false):
+		ci.draw_arc(dish[0], dish[1] + 1.2, 0, TAU, 20, D.glow(D.CYAN, 1.4, 0.7), 0.8)
+	var core: Vector2 = _meta(META.CORE, up.get("stab", 0))
+	if firing:
+		ci.draw_circle(core, 1.3, D.glow(heat_col.lerp(D.RED, clampf(st.get("heat", 0.0) - 0.75, 0, 1) * 3), 2.0))
+		for i in int(up.get("stab", 0)):
+			var a0 = t * 2.0 + i * TAU / maxf(1, up.get("stab", 0))
+			ci.draw_arc(core, 3.4, a0, a0 + 1.0, 6, D.glow(D.MINT, 1.4), 0.8)
+	var tip = laser_tip(up.get("laser", 0))
+	if firing and not st.get("scraping", false):
+		ci.draw_circle(Vector2(tip, 0), 1.3, D.glow(heat_col, 2.2))
+	if st.get("vac", false) and up.get("vac", 0) > 0:
+		for m in _meta(META.VAC, up.get("vac", 0)):
+			ci.draw_circle(m, 1.0 + 0.4 * sin(t * 10), D.glow(D.VIOLET, 1.8))
+	if up.get("tune", 0) > 0:
+		var pulse = 0.5 + 0.5 * sin(t * TAU / 4.0)
+		ci.draw_circle(_meta(META.TUNE, up.get("tune", 0)), 0.9, D.glow(Color("c08bff"), 1.2 + pulse, 0.85))
+	var specs: Array = st.get("specs", [])
+	for i in mini(specs.size(), META.SPECS.size()):
+		var p: Vector2 = META.SPECS[i]
+		_poly(ci, [p + Vector2(-0.6, -0.9), p + Vector2(0.7, 0), p + Vector2(-0.6, 0.9)], specs[i])
+
+## The cutter disc is its own sprite so it can spin about its hub.
+static func _disc(ci: CanvasItem, l: int, st: Dictionary) -> void:
+	var td: Texture2D = ART.tex("ship/disc_%d_metal" % l)
+	if td == null or not st.has("xf"):
+		return
+	var d = _meta(META.DISC, l)
+	var c: Vector2 = d[0]
+	var scraping: bool = st.get("scraping", false)
+	var spin: float = st.get("t", 0.0) * (14.0 if scraping else 1.5)
+	var xf: Transform2D = st.xf
+	var b = META.DISC_BOX / 2.0
+	ci.draw_set_transform_matrix(xf * Transform2D(spin, c))
+	var tp: Texture2D = ART.tex("ship/disc_%d_paint" % l)
+	if tp != null:
+		ci.draw_texture_rect(tp, Rect2(-b, -b, b * 2, b * 2), false)
+	ci.draw_texture_rect(td, Rect2(-b, -b, b * 2, b * 2), false)
+	ci.draw_set_transform_matrix(xf)
+	if scraping:
+		ci.draw_arc(c, d[1], 0, TAU, 20, D.glow(Color("ff7a1e"), 1.6), 1.0)
+
 ## Where the ship emits light, for the additive glow layer. [local pos, radius, colour, alpha]
 static func emitters(up: Dictionary, st: Dictionary) -> Array:
 	var out = []
 	var heat_col: Color = st.get("heat_col", D.MINT)
-	out.append([Vector2(13, 0), 9.0, D.AMBER, 0.45])
+	if sprites():
+		out.append([Vector2(11, 0), 7.0, D.AMBER, 0.35])
+		out.append([_meta(META.CORE, up.get("stab", 0)), 5.0 + up.get("stab", 0), D.AMBER, 0.4])
+	else:
+		out.append([Vector2(13, 0), 9.0, D.AMBER, 0.45])
 	var spd: float = st.get("speed", 0.0)
 	if spd > 0.08:
 		for n in nozzles(up.get("thrust", 0)):
-			out.append([n + Vector2(-8, 0), 9.0 + 6.0 * spd, st.get("trail", D.AMBER), minf(0.8, spd)])
+			if sprites():
+				out.append([n + Vector2(-4, 0), 5.0 + 3.5 * spd, st.get("trail", D.AMBER), minf(0.6, spd)])
+			else:
+				out.append([n + Vector2(-8, 0), 9.0 + 6.0 * spd, st.get("trail", D.AMBER), minf(0.8, spd)])
 	if st.get("firing", false):
-		out.append([Vector2(-4, 0), 8.0, heat_col, 0.45])
+		out.append([_meta(META.CORE, up.get("stab", 0)) if sprites() else Vector2(-4, 0), 8.0, heat_col, 0.45])
 		if not st.get("scraping", false):
 			out.append([Vector2(laser_tip(up.get("laser", 0)), 0), 9.0, heat_col, 0.75])
 	if st.get("scraping", false):
-		out.append([Vector2(24, 15), 10.0, Color("ff7a1e"), 0.7])
+		out.append([scrape_point(up.get("scrape", 0)), 10.0, Color("ff7a1e"), 0.7])
 	if st.get("scanning", false):
-		out.append([Vector2(-17, 0), 12.0, D.CYAN, 0.55])
+		out.append([_meta(META.DISH, up.get("scan", 0))[0] if sprites() else Vector2(-17, 0), 12.0, D.CYAN, 0.55])
 	if st.get("vac", false):
-		out.append([Vector2(24, -13), 8.0, D.VIOLET, 0.5])
-		out.append([Vector2(24, 13), 8.0, D.VIOLET, 0.5])
+		if sprites() and up.get("vac", 0) > 0:
+			for m in _meta(META.VAC, up.get("vac", 0)):
+				out.append([m, 7.0, D.VIOLET, 0.5])
+		else:
+			out.append([Vector2(24, -13), 8.0, D.VIOLET, 0.5])
+			out.append([Vector2(24, 13), 8.0, D.VIOLET, 0.5])
 	return out
