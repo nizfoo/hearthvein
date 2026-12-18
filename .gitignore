@@ -3,3 +3,6 @@
 build/
 .pages/
 *.tmp
+
+__pycache__/
+*.pyc
