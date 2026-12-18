@@ -34,7 +34,7 @@ for ob in RIG.objects:
 M = make_mats(1, paint_hex="7a3a24")
 M["basalt"] = worn("Basalt", "2c2926", rough=0.85, wear="5d5850", chips=0.35, grime=0.8, soot=0.3, panels=True)
 M["basalt2"] = worn("Basalt plain", "34302b", rough=0.85, wear="6a645a", chips=0.3, grime=0.8, soot=0.2)
-M["oxblood"] = worn("Oxblood", "6e2a1c", rough=0.6, chips=0.5, panels=True)
+M["oxblood"] = worn("Oxblood", "3e1510", rough=0.6, chips=0.5, panels=True)
 M["stone"] = worn("Forebear stone", "3a3833", rough=0.9, wear="77736a", chips=0.25, grime=0.9, soot=0.0)
 M["pink"] = glow("Glow pink", "ff4fa3", 4.0)
 
@@ -104,8 +104,8 @@ def hold_static():
     ring_of(12, 76, lambda i, a, x, y: box("Window", (5, 3, 1), (x, y, 10.9), M["amber"], 0.1, rot=(0, 0, a)), off=0.26)
     # core well: dark pit, brass cage collar (Brann's light is drawn by the game)
     annulus("Core collar", 26, 34, 20, 24, M["brass"])
-    annulus("Core pit wall", 20, 26.5, 8, 22, M["dark"])
-    cyl("Core pit", 21, 2, (0, 0, 9), (0, 0, 0), M["dark"], seg=48, bevel=0)
+    cyl("Core pit", 27, 0.6, (0, 0, 21.4), (0, 0, 0), M["dark"], seg=48, bevel=0)
+    annulus("Core pit wall", 20, 27, 20.8, 23, M["dark"])
     ring_of(8, 30, lambda i, a, x, y: box("Collar stud", (2.4, 2.4, 1.4), (x, y, 24.4), M["dark"], 0.2, rot=(0, 0, a)))
     # roof clutter: vents, pipes, masts
     for k in range(6):
@@ -139,11 +139,11 @@ def smelter_static():
         box("Buttress", (26, 9, 12), (math.cos(a) * 72, math.sin(a) * 72, 0), M["basalt"], 0.6, rot=(0, 0, a), taper=(0.7, 0.8))
         box("Buttress cap", (8, 10, 2), (math.cos(a) * 82, math.sin(a) * 82, 6.4), M["brass"], 0.3, rot=(0, 0, a))
     annulus("Crucible rim", 22, 30, 14, 19, M["brass"])
-    annulus("Crucible wall", 16, 23, 4, 17, M["dark"])
-    cyl("Crucible", 17, 2, (0, 0, 5), (0, 0, 0), M["fire"], seg=48, bevel=0)
-    for i in range(16):
-        a = i * math.tau / 16
-        box("Grate", (16, 1.0, 1.0), (math.cos(a) * 8, math.sin(a) * 8, 7), M["dark"], 0.05, rot=(0, 0, a))
+    annulus("Crucible wall", 16, 23, 14, 17, M["dark"])
+    cyl("Crucible", 17, 0.6, (0, 0, 15.2), (0, 0, 0), M["fire"], seg=48, bevel=0)
+    for i in range(8):
+        a = i * math.tau / 8
+        box("Grate", (16, 1.2, 1.2), (math.cos(a) * 8, math.sin(a) * 8, 16.2), M["dark"], 0.05, rot=(0, 0, a))
     for i in range(8):
         a = i * math.tau / 8
         grille((math.cos(a) * 50, math.sin(a) * 50), 5, 8, 4, M, 15.2, rot=a + math.pi / 2)
