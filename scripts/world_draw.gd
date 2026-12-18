@@ -305,7 +305,7 @@ func _station(st: Dictionary) -> void:
 	draw_set_transform(st.pos, 0)
 	var art: Texture2D = ART.tex("stations/" + ("smelter" if st.id == "smelt" else st.id))
 	if art != null:
-		_soft(Vector2.ZERO, 230, st.col, 0.16)
+		_soft(Vector2.ZERO, 230, st.col if st.id == "hold" else Color(1.0, 0.24, 0.18), 0.16)
 		draw_texture_rect(art, Rect2(-150, -150, 300, 300), false)
 		var ring: Texture2D = ART.tex("stations/%s_ring" % ("smelter" if st.id == "smelt" else st.id))
 		if ring != null:
@@ -325,17 +325,6 @@ func _station(st: Dictionary) -> void:
 		for i in 12:
 			var a = i * 0.5236 + 0.26
 			draw_rect(Rect2(Vector2.from_angle(a) * 76 - Vector2(3, 2), Vector2(6, 4)), D.glow(D.AMBER, 1.6))
-		# rune band between the hall walls, turning against the arms
-		draw_set_transform(st.pos, -t * 0.12)
-		draw_arc(Vector2.ZERO, 79, 0, TAU, 72, Color(0.08, 0.07, 0.05), 13.0)
-		draw_multiline(hold_runes, D.glow(D.MINT, 1.3, 0.55 + 0.25 * sin(t * 1.3)), 1.3)
-		draw_set_transform(st.pos, 0)
-		# Old Brann: dim at the start, brighter with every drill stage
-		var bl: float = g.story.brann_light()
-		var flick = 1.0 - 0.12 * (1.0 - bl) * (0.5 + 0.5 * sin(t * 7.3) * sin(t * 2.9))
-		_soft(Vector2.ZERO, 60 * (0.7 + 0.3 * bl), Color(1.0, 0.62, 0.2), 0.8 * bl * flick)
-		_soft(Vector2.ZERO, (18 + 8 * bl) + 2 * sin(t * 2), Color("fff1cf"), (0.55 + 0.45 * bl) * flick)
-		_core_rings(t, D.AMBER, 34.0)
 	else:
 		_soft(Vector2.ZERO, 210, Color(1.0, 0.24, 0.18), 0.16)
 		for i in 6:
@@ -348,11 +337,25 @@ func _station(st: Dictionary) -> void:
 		for i in 3:
 			var a = i * 2.094 + 1.05 + t * D.SPIN
 			draw_rect(Rect2(Vector2.from_angle(a) * 38 - Vector2(7, 7), Vector2(14, 14)), Color("1d130f"))
+	# what moves and glows is always drawn live, over painted art or coded shapes alike
+	if st.id == "hold":
+		# rune band between the hall walls, turning against the arms
+		draw_set_transform(st.pos, -t * 0.12)
+		draw_arc(Vector2.ZERO, 79, 0, TAU, 72, Color(0.08, 0.07, 0.05), 13.0 if art == null else 9.0)
+		draw_multiline(hold_runes, D.glow(D.MINT, 1.3, 0.55 + 0.25 * sin(t * 1.3)), 1.3)
+		draw_set_transform(st.pos, 0)
+		# Old Brann: dim at the start, brighter with every drill stage
+		var bl: float = g.story.brann_light()
+		var flick = 1.0 - 0.12 * (1.0 - bl) * (0.5 + 0.5 * sin(t * 7.3) * sin(t * 2.9))
+		_soft(Vector2.ZERO, 60 * (0.7 + 0.3 * bl), Color(1.0, 0.62, 0.2), 0.8 * bl * flick)
+		_soft(Vector2.ZERO, (18 + 8 * bl) + 2 * sin(t * 2), Color("fff1cf"), (0.55 + 0.45 * bl) * flick)
+		_core_rings(t, D.AMBER, 34.0)
+	else:
 		draw_set_transform(st.pos, t * 0.2)
 		draw_multiline(smelt_runes, D.glow(D.AMBER, 1.4, 0.5 + 0.3 * sin(t * 2.1)), 1.2)
 		draw_set_transform(st.pos, 0)
-		_soft(Vector2.ZERO, 48, Color(1.0, 0.32, 0.15), 0.85)
-		_soft(Vector2.ZERO, 24 + 3 * sin(t * 3), Color("ffd0a0"), 1.0)
+		_soft(Vector2.ZERO, 48, Color(1.0, 0.32, 0.15), 0.85 if art == null else 0.6)
+		_soft(Vector2.ZERO, 24 + 3 * sin(t * 3), Color("ffd0a0"), 1.0 if art == null else 0.75)
 		_core_rings(t, Color("ff6a3c"), 30.0)
 	# docking ports
 	for i in 3:
@@ -380,12 +383,16 @@ func _echo_stone(e: Dictionary) -> void:
 	var col = D.MINT if not e.heard else D.BRASS
 	var k = 0.55 + 0.45 * sin(t * 2.0 + e.ang * 3.0) if not e.heard else 0.35
 	draw_set_transform(e.pos, e.ang)
-	var slab = PackedVector2Array([Vector2(-9, -30), Vector2(9, -30), Vector2(13, -22), Vector2(13, 24), Vector2(7, 32), Vector2(-7, 32), Vector2(-13, 24), Vector2(-13, -22)])
-	draw_colored_polygon(slab, Color("1a1916"))
-	var hi = PackedVector2Array([Vector2(-9, -30), Vector2(9, -30), Vector2(13, -22), Vector2(-13, -22)])
-	draw_colored_polygon(hi, Color("2c2a25"))
-	slab.append(slab[0])
-	draw_polyline(slab, Color("4a453b"), 1.5)
+	var stone_art: Texture2D = ART.tex("props/echo_stone")
+	if stone_art != null:
+		draw_texture_rect(stone_art, Rect2(-16, -36, 32, 72), false)
+	else:
+		var slab = PackedVector2Array([Vector2(-9, -30), Vector2(9, -30), Vector2(13, -22), Vector2(13, 24), Vector2(7, 32), Vector2(-7, 32), Vector2(-13, 24), Vector2(-13, -22)])
+		draw_colored_polygon(slab, Color("1a1916"))
+		var hi = PackedVector2Array([Vector2(-9, -30), Vector2(9, -30), Vector2(13, -22), Vector2(-13, -22)])
+		draw_colored_polygon(hi, Color("2c2a25"))
+		slab.append(slab[0])
+		draw_polyline(slab, Color("4a453b"), 1.5)
 	draw_multiline(echo_runes, D.glow(col, 1.2 + 0.8 * k, 0.4 + 0.6 * k), 1.2)
 	draw_set_transform(Vector2.ZERO, 0)
 	if not e.heard:
@@ -402,12 +409,18 @@ func _drill() -> void:
 	draw_set_transform(D.DRILL_POS, 0)
 	# ghost outline of what is still to come
 	draw_arc(Vector2.ZERO, 92, 0, TAU, 48, Color(0.79, 0.61, 0.29, 0.18), 1.0)
-	if st >= 1:  # foundation: an octagonal slab
+	var painted = ART.tex("drill/stage_1") != null
+	if painted:
+		for n in range(1, mini(st, 6) + 1):
+			var tx: Texture2D = ART.tex("drill/stage_%d" % n)
+			if tx != null:
+				draw_texture_rect(tx, Rect2(-110, -110, 220, 220), false)
+	if st >= 1 and not painted:  # foundation: an octagonal slab
 		draw_colored_polygon(_ngon(8, 90, 0.39), Color("1c1813"))
 		draw_polyline(_close(_ngon(8, 90, 0.39)), Color("6b5634"), 2.0)
 		for i in 8:
 			draw_rect(Rect2(Vector2.from_angle(i * TAU / 8) * 80 - Vector2(3, 3), Vector2(6, 6)), D.glow(D.AMBER, 1.3, 0.7))
-	if st >= 2:  # lattice frame: square truss with cross-bracing
+	if st >= 2 and not painted:  # lattice frame: square truss with cross-bracing
 		for k in [56.0, 40.0]:
 			var sq = _ngon(4, k, PI / 4)
 			draw_polyline(_close(sq), D.BRASS, 2.0)
@@ -669,10 +682,14 @@ func _wreck(w: Dictionary) -> void:
 		var rect = Rect2(p.lp - Vector2(h, h), Vector2(h * 2, h * 2))
 		draw_rect(rect, Color("3a3d42"), false, 1.0)
 		if p.hp > 0:
-			var base: Color = Color("666d75") if p.inner else Color("4d535b")
-			base.a = 0.35 + 0.65 * p.hp
-			draw_rect(rect, base)
-			draw_rect(Rect2(rect.position + Vector2(0, h * 2 - 3), Vector2(h * 2, 3)), Color(0, 0, 0, 0.3))
+			var pt: Texture2D = ART.tex("wrecks/plate_%s_%d" % ["inner" if p.inner else "outer", absi(int(p.lp.x * 7 + p.lp.y * 13 + w.R)) % 4])
+			if pt != null:
+				draw_texture_rect(pt, rect, false, Color(1, 1, 1, 0.35 + 0.65 * p.hp))
+			else:
+				var base: Color = Color("666d75") if p.inner else Color("4d535b")
+				base.a = 0.35 + 0.65 * p.hp
+				draw_rect(rect, base)
+				draw_rect(Rect2(rect.position + Vector2(0, h * 2 - 3), Vector2(h * 2, 3)), Color(0, 0, 0, 0.3))
 			if p == cut:
 				draw_rect(rect, D.glow(Color("ff7a1e"), 1.0 + 1.5 * (1 - p.hp), 0.5))
 				draw_rect(rect, D.glow(Color("ffb43a"), 2.2), false, 2.0)
