@@ -53,13 +53,13 @@ def poly_prism(name, pts, z0, z1, mat, inset=1.0, bevel=0.3, loc=(0, 0, 0)):
     return prism(name, pts, z0, z1, mat, inset=inset, bevel=bevel, mirror=False, loc=loc)
 
 
-def annulus(name, r0, r1, z0, z1, mat, seg=72):
-    """A flat ring (washer) made from a cylinder minus its centre: built as a bmesh."""
+def annulus(name, r0, r1, z0, z1, mat, seg=72, off=0.0):
+    """A flat ring (washer); with a small seg it is a polygon rim (seg=6 a hexagonal one, rotated by off)."""
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     rings = []
     for r, z in ((r1, z0), (r1, z1), (r0, z1), (r0, z0)):
-        rings.append([bm.verts.new((math.cos(i * math.tau / seg) * r, math.sin(i * math.tau / seg) * r, z)) for i in range(seg)])
+        rings.append([bm.verts.new((math.cos(off + i * math.tau / seg) * r, math.sin(off + i * math.tau / seg) * r, z)) for i in range(seg)])
     for k in range(4):
         a, b = rings[k], rings[(k + 1) % 4]
         for i in range(seg):
@@ -69,7 +69,7 @@ def annulus(name, r0, r1, z0, z1, mat, seg=72):
     bm.to_mesh(me)
     bm.free()
     for p in me.polygons:
-        p.use_smooth = True
+        p.use_smooth = seg > 12
     ob = hv_kit._obj(name, me, mat, (0, 0, 0), (0, 0, 0))
     b = ob.modifiers.new("Bevel", "BEVEL")
     b.width = 0.4
@@ -82,8 +82,7 @@ def annulus(name, r0, r1, z0, z1, mat, seg=72):
 def hold_static():
     # outer hall: a squat hexagon of basalt with brass-capped walls (matches the game's 6-gon at r 96)
     poly_prism("Outer hall", hexagon(94), -8, 8, M["basalt"], inset=3.0, bevel=0.8)
-    poly_prism("Outer cap", hexagon(94), 8, 9.4, M["brass"], inset=1.2, bevel=0.3)
-    poly_prism("Outer roof", hexagon(90), 8.6, 10.6, M["basalt2"], inset=2.0, bevel=0.4)
+    annulus("Outer rim", 89, 95, 8, 10.4, M["brass"], seg=6, off=0.52)
     # rune channel: a dark trough the game's turning rune band sits in
     annulus("Rune trough", 71, 87, 9.0, 10.8, M["dark"])
     annulus("Trough lip", 86.5, 88.5, 10.5, 11.6, M["brass"])
@@ -97,7 +96,7 @@ def hold_static():
         sphere("Beacon", 1.4, (x, y, 18.6), M["amber"])
     # inner hall: raised hexagon with roof ribs
     poly_prism("Inner hall", hexagon(64), 6, 20, M["oxblood"], inset=4.0, bevel=0.6)
-    poly_prism("Inner cap", hexagon(64), 19.5, 21, M["brass"], inset=1.0, bevel=0.3)
+    annulus("Inner rim", 60, 65, 19.5, 21.6, M["brass"], seg=6, off=0.52)
     for i in range(12):
         a = 0.26 + i * math.tau / 12
         seg_box("Roof rib", (math.cos(a) * 34, math.sin(a) * 34, 21.5), (math.cos(a) * 58, math.sin(a) * 58, 20.6), 2.2, 1.4, M["brass"], 0.2)
@@ -125,16 +124,16 @@ def hold_ring():
     for k in range(6):
         a = k * math.tau / 6
         c, s_ = math.cos(a), math.sin(a)
-        seg_box("Arm girder", (c * 92, s_ * 92, 12), (c * 116, s_ * 116, 12), 5.0, 4.0, M["frame"], 0.4)
-        seg_box("Arm girder top", (c * 92, s_ * 92, 14.4), (c * 116, s_ * 116, 14.4), 2.0, 1.0, M["brass"], 0.15)
-        box("Arm claw", (5, 16, 6), (c * 118, s_ * 118, 12), M["oxblood"], 0.6, rot=(0, 0, a))
-        sphere("Claw light", 1.0, (c * 121, s_ * 121, 15.4), M["amber"])
+        seg_box("Arm girder", (c * 84, s_ * 84, 12), (c * 116, s_ * 116, 12), 9.0, 6.0, M["frame"], 0.6)
+        seg_box("Arm girder top", (c * 86, s_ * 86, 15.4), (c * 114, s_ * 114, 15.4), 3.0, 1.2, M["brass"], 0.2)
+        box("Arm claw", (8, 22, 8), (c * 119, s_ * 119, 12), M["oxblood"], 0.8, rot=(0, 0, a))
+        sphere("Claw light", 1.6, (c * 122, s_ * 122, 16.6), M["amber"])
 
 
 # ====================================================================== Emberdeep Smelter
 def smelter_static():
     poly_prism("Furnace", hexagon(66, 0.39, 8), -8, 14, M["oxblood"], inset=4.0, bevel=0.8)
-    poly_prism("Furnace cap", hexagon(66, 0.39, 8), 13.5, 15, M["brass"], inset=1.2, bevel=0.3)
+    annulus("Furnace rim", 62, 67, 13.5, 15.6, M["brass"], seg=8, off=0.39)
     for i in range(8):
         a = 0.39 + i * math.tau / 8 + math.tau / 16
         box("Buttress", (26, 9, 12), (math.cos(a) * 72, math.sin(a) * 72, 0), M["basalt"], 0.6, rot=(0, 0, a), taper=(0.7, 0.8))
@@ -155,9 +154,10 @@ def smelter_ring():
     for k in range(6):
         a = k * math.tau / 6
         c, s_ = math.cos(a), math.sin(a)
-        seg_box("Arm girder", (c * 70, s_ * 70, 8), (c * 108, s_ * 108, 8), 5.0, 4.0, M["frame"], 0.4)
-        box("Arm claw", (5, 14, 6), (c * 110, s_ * 110, 8), M["oxblood"], 0.6, rot=(0, 0, a))
-        sphere("Claw light", 1.0, (c * 113, s_ * 113, 11.4), M["red"])
+        seg_box("Arm girder", (c * 66, s_ * 66, 8), (c * 108, s_ * 108, 8), 9.0, 6.0, M["frame"], 0.6)
+        seg_box("Arm girder top", (c * 70, s_ * 70, 11.4), (c * 106, s_ * 106, 11.4), 3.0, 1.2, M["brass"], 0.2)
+        box("Arm claw", (8, 20, 8), (c * 111, s_ * 111, 8), M["basalt"], 0.8, rot=(0, 0, a))
+        sphere("Claw light", 1.6, (c * 114, s_ * 114, 12.6), M["red"])
     for k in range(3):
         a = k * math.tau / 3 + 1.05
         x, y = math.cos(a) * 38, math.sin(a) * 38
@@ -170,7 +170,7 @@ def smelter_ring():
 def drill_stage(n):
     if n == 1:  # foundation: octagonal slab with amber lights
         poly_prism("Foundation", hexagon(90, 0.39, 8), -6, 4, M["basalt"], inset=3.0, bevel=0.8)
-        poly_prism("Foundation cap", hexagon(90, 0.39, 8), 3.5, 5, M["brass"], inset=1.0, bevel=0.3)
+        annulus("Foundation rim", 85, 91, 3.5, 5.6, M["brass"], seg=8, off=0.39)
         cyl("Bore", 26, 2, (0, 0, 5), (0, 0, 0), M["dark"], seg=48, bevel=0)
         for i in range(8):
             a = i * math.tau / 8
