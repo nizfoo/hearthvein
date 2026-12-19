@@ -25,7 +25,7 @@ for s in $SCENES; do
   rows+="| $s | $verdict | ${secs}s | $errs |"$'\n'
 done
 echo "== Engine errors and warnings across all scenes (count, message):"
-cat "$OUT"/*.log | grep -E "^(ERROR|WARNING):" | sort | uniq -c | sort -rn | head -30
+for f in "$OUT"/*.log; do grep -E "^(ERROR|WARNING):" -A1 "$f" | grep -v "^--" | paste - - | sed "s|^|$(basename "$f" .log): |"; done | grep -vE "leaked at exit|still in use at exit" | sort | uniq -c | sort -rn | head -30
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   { echo "### Scripted tests"; echo; echo "| Scene | Result | Time | Engine errors/warnings |"; echo "|---|---|---|---|"; printf "%s" "$rows"; } >> "$GITHUB_STEP_SUMMARY"
 fi

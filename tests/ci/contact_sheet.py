@@ -18,9 +18,9 @@ for folder in sorted(os.listdir(root)):
     thumbs = []
     for f in files:
         im = Image.open(os.path.join(d, f)).convert("RGB")
-        im.thumbnail((240, 420))
+        im.thumbnail((400 if to_log else 240, 860 if to_log else 420))
         thumbs.append((f, im))
-    cols = 6
+    cols = 4 if to_log else 6
     tw = max(t.width for _, t in thumbs)
     th = max(t.height for _, t in thumbs)
     rows = (len(thumbs) + cols - 1) // cols
