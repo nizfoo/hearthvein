@@ -105,6 +105,9 @@ func _bake_stars() -> void:
 		star_layers.append(L)
 
 const NEB_M := 60.0
+## Biome paintings: how much bigger than the screen they are drawn, and how fast they slide as you fly.
+const PLATE_ZOOM := 1.45
+const PLATE_PAR := 0.07
 var layout_seed = 1
 var ruin_vp: SubViewport
 var ruin_painter
@@ -283,12 +286,29 @@ func _bake_nebulae() -> void:
 func plate_art() -> Texture2D:
 	return ART.tex("bg/nebula_%d" % (1 + layout_seed % 3)) if ART.tex("bg/nebula_1") != null else null
 
-## Background, back to front: painted plate (if any), the baked nebula + ruins texture, then the star layers.
+## The biome's own painted background (art/bg/biome_<id>.png), if there is one. It carries its own landmarks,
+## so the coded ruins are skipped when it is present.
+func biome_plate() -> Texture2D:
+	return ART.tex("bg/biome_" + biome)
+
+## Background, back to front: the biome painting (or the baked nebula + ruins texture), then the star layers.
+## Either way the backdrop drifts a little against the camera, so it reads as very far away.
 func _backdrop(tl: Vector2, cpos: Vector2) -> void:
-	if ruin_tex == null or ruin_size != Vector2(g.W, g.H) or ruin_seed != layout_seed:
-		_bake_ruins()
 	var rs = (-cpos * 0.015).clamp(Vector2(-NEB_M, -NEB_M), Vector2(NEB_M, NEB_M))
-	draw_texture_rect(ruin_tex, Rect2(tl - Vector2(NEB_M, NEB_M) + rs, ruin_size + Vector2(NEB_M, NEB_M) * 2), false)
+	var bp = biome_plate()
+	if bp != null:
+		# The painting is drawn larger than the screen and slides slowly against the camera (true parallax),
+		# so its landmarks come into view as you fly toward that part of the sector.
+		var area = Vector2(g.W, g.H)
+		var k = maxf(area.x / bp.get_width(), area.y / bp.get_height()) * PLATE_ZOOM
+		var sz = Vector2(bp.get_width(), bp.get_height()) * k
+		var slack = (sz - area) / 2
+		var d = (-cpos * PLATE_PAR).clamp(-slack, slack)
+		draw_texture_rect(bp, Rect2(tl + area / 2 - sz / 2 + d, sz), false)
+	else:
+		if ruin_tex == null or ruin_size != Vector2(g.W, g.H) or ruin_seed != layout_seed:
+			_bake_ruins()
+		draw_texture_rect(ruin_tex, Rect2(tl - Vector2(NEB_M, NEB_M) + rs, ruin_size + Vector2(NEB_M, NEB_M) * 2), false)
 	# stars: three parallax layers baked once, each drawn as a 2x2 tile with a transform. No per-star work per frame.
 	if star_layers.is_empty() or star_size != Vector2(g.W, g.H):
 		_bake_stars()
