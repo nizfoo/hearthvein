@@ -1093,6 +1093,8 @@ func _sell(k: String, n: int) -> void:
 	var q: int = S.d.stores[k] if n < 0 else mini(n, S.d.stores[k])
 	S.d.stores[k] -= q
 	S.d.credits += q * D.MAT[k].price
+	if q > 0:
+		A.play("coins", -3.0, randf_range(0.95, 1.08))
 	_done("Sold %d %s for %d cr." % [q, D.MAT[k].n, q * D.MAT[k].price])
 
 func _load(k: String) -> void:
@@ -1106,6 +1108,8 @@ func _repair() -> void:
 	g.hull = minf(S.max_hull(), g.hull + pts)
 	S.d.credits -= pts * 2
 	S.d.hull = g.hull
+	if pts > 0:
+		A.play("install", -6.0, 1.25)
 	_done("Repaired %d hull for %d cr." % [pts, pts * 2])
 
 func _buy(id: String) -> void:
@@ -1124,6 +1128,7 @@ func _buy(id: String) -> void:
 		if id == "hull":
 			g.hull += 25
 			S.d.hull = g.hull
+		A.play("install", -2.0)
 		preview_flash = true
 		_done("%s upgraded to level %d." % [u.n, l + 1])
 
@@ -1159,6 +1164,7 @@ func _spec(id: String) -> void:
 			else:
 				S.d.stores[k] -= x.c[k]
 		S.d.spec[id] = true
+		A.play("install", -2.0, 0.9)
 		preview_flash = true
 		_done("%s installed." % x.n)
 
@@ -1175,6 +1181,7 @@ func _smelt(mid: String) -> void:
 		g.cargo[k] = 0
 	S.d.credits -= fee
 	S.d.jobs.append({"m": mid, "in": inp, "out": out, "start": S.now(), "dur": g.mt(m)})
+	A.play("smelt", -2.0, 1.1 if mid == "quick" else (0.85 if mid == "anc" else 1.0))
 	var msg = "%s started on %d units. Out in %s: %s." % [m.n, rw, _fmt(g.mt(m)), _out_txt(out)]
 	var cm: String = g.ev("smelt", {"m": mid, "units": rw})
 	_done(msg + (" " + cm if cm != "" else ""))
