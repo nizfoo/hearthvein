@@ -1,0 +1,99 @@
+name: Playtest bots
+
+# Every push: the scripted tests, four short bot playthroughs and screenshots on several phone shapes.
+# Every night: longer bot runs on fresh seeds, to keep hunting for rare problems.
+on:
+  push:
+    branches-ignore: [gh-pages]
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes of play per bot run"
+        default: "15"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bots-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-stable
+
+jobs:
+  tests:
+    name: Scripted tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - run: bash tests/ci/get_godot.sh
+      - run: bash tests/ci/import.sh
+      - run: bash tests/ci/run_tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-logs
+          path: ci-logs/
+
+  bots:
+    name: Bot ${{ matrix.style }} ${{ matrix.profile }} ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { style: player, profile: fresh, seed: 1 }
+          - { style: player, profile: late, seed: 2 }
+          - { style: monkey, profile: fresh, seed: 3 }
+          - { style: mixed, profile: mid, seed: 4 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - run: bash tests/ci/get_godot.sh
+      - run: bash tests/ci/import.sh
+      - name: Play
+        run: |
+          minutes=6
+          seed=${{ matrix.seed }}
+          if [ "${{ github.event_name }}" = "schedule" ]; then minutes=20; seed=$(( ${{ matrix.seed }} + 10 * ${{ github.run_number }} )); fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then minutes="${{ inputs.minutes }}"; seed=$(( ${{ matrix.seed }} + 10 * ${{ github.run_number }} )); fi
+          bash tests/ci/run_bot.sh ${{ matrix.style }} ${{ matrix.profile }} "$seed" "$minutes"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bot-${{ matrix.style }}-${{ matrix.profile }}-${{ matrix.seed }}
+          path: ci-logs/
+
+  screens:
+    name: Screenshots on phone shapes
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+      - run: bash tests/ci/get_godot.sh
+      - run: bash tests/ci/import.sh
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" bash tests/ci/run_screens.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            ci-shots/
+            ci-logs/
