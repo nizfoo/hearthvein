@@ -70,6 +70,8 @@ var credits0 := 0
 var done0 := 0
 var drill0 := 0
 var next_beat := 60.0
+var swipe_t := -10.0
+var goal := ""
 
 
 func _ready() -> void:
@@ -408,12 +410,15 @@ func _economy_hold() -> void:
 		var before = int(S.d.drill)
 		m.ui._contribute()
 		stats.drill_stages += int(S.d.drill) - before
+	# Keep material for one chosen upgrade and the next drill stage, like a player tracking a goal; sell the rest.
+	if goal == "" or S.up(goal) >= _up_def(goal).c.size():
+		var left = D.UPS.filter(func(u): return S.up(u.id) < u.c.size())
+		goal = "" if left.is_empty() else left[randi() % left.size()].id
 	var reserve = {}
-	for u in D.UPS:
-		var l = S.up(u.id)
-		if l < u.c.size():
-			for k in u.c[l]:
-				reserve[k] = maxi(int(reserve.get(k, 0)), int(u.c[l][k]))
+	if goal != "":
+		var c: Dictionary = _up_def(goal).c[S.up(goal)]
+		for k in c:
+			reserve[k] = int(c[k])
 	if int(S.d.drill) < D.DRILL.size():
 		for k in D.DRILL[int(S.d.drill)].c:
 			reserve[k] = maxi(int(reserve.get(k, 0)), int(D.DRILL[int(S.d.drill)].c[k]))
@@ -432,6 +437,13 @@ func _economy_hold() -> void:
 				m.ui._load(k)
 				break
 	m.ui.render()
+
+
+func _up_def(id: String) -> Dictionary:
+	for u in D.UPS:
+		if u.id == id:
+			return u
+	return {}
 
 
 func _economy_smelter() -> void:
@@ -510,7 +522,7 @@ func _service_tap() -> void:
 	elif bt.f == 3:
 		_up(0)
 	elif bt.f >= 6:
-		if not bt.hit:
+		if not bt.hit and gt - swipe_t > 1.5:
 			stats.dead_taps += 1
 			_warn("A tap on '%s' didn't press it" % bt.text)
 		bt = null
@@ -771,6 +783,7 @@ func _monkey_flight(dt: float) -> void:
 
 
 func _monkey_swipe() -> void:
+	swipe_t = gt
 	var vs = get_viewport().get_visible_rect().size
 	var a = Vector2(randf_range(40, vs.x - 40), randf_range(120, vs.y - 160))
 	_down(0, a)
@@ -904,12 +917,13 @@ func _stick_origin():
 
 func _power(p: float) -> void:
 	var r: Rect2 = m.pwr_rect()
-	var y = r.end.y - clampf(p, 0.0, 1.0) * r.size.y
+	# zero means a thumb pulled past the bottom of the bar, the way a player cuts power
+	var y = r.end.y + 12.0 if p <= 0.0 else r.end.y - clampf(p, 0.0, 1.0) * r.size.y
 	var pt = Vector2(r.get_center().x, y)
 	if fingers.has(1):
 		if fingers[1].distance_to(pt) > 0.5:
 			_move(1, pt)
-	elif absf(m.P - p) > 0.02:
+	elif absf(m.P - p) > 0.02 or (p <= 0.0 and m.P != 0.0):
 		_down(1, pt)
 
 

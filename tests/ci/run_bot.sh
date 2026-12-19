@@ -18,6 +18,10 @@ code=$?
 verdict=$(bash tests/ci/judge.sh "$log" "$code")
 echo "== $name: $verdict"
 grep -E "^BOT (FAIL|WARN|REPORT|RESULT)" "$log" | head -80
+if grep -qE "^(ERROR|WARNING):" "$log"; then
+  echo "-- engine errors and warnings (count, message):"
+  grep -E "^(ERROR|WARNING):" -A1 "$log" | grep -v "^--" | paste - - | sort | uniq -c | sort -rn | head -20
+fi
 if grep -qE "SCRIPT ERROR|Parse Error" "$log"; then
   echo "-- script errors (first 10, with context):"
   grep -nE "SCRIPT ERROR|Parse Error" -A3 "$log" | head -50

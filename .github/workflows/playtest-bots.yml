@@ -90,6 +90,11 @@ jobs:
       - run: bash tests/ci/get_godot.sh
       - run: bash tests/ci/import.sh
       - run: xvfb-run -a -s "-screen 0 1920x1080x24" bash tests/ci/run_screens.sh
+      - name: Contact sheets
+        if: always()
+        env:
+          SHEETS_TO_LOG: "1"
+        run: pip install -q pillow && python3 tests/ci/contact_sheet.py ci-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

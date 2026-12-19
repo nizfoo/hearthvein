@@ -24,6 +24,8 @@ for s in $SCENES; do
   fi
   rows+="| $s | $verdict | ${secs}s | $errs |"$'\n'
 done
+echo "== Engine errors and warnings across all scenes (count, message):"
+cat "$OUT"/*.log | grep -E "^(ERROR|WARNING):" | sort | uniq -c | sort -rn | head -30
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   { echo "### Scripted tests"; echo; echo "| Scene | Result | Time | Engine errors/warnings |"; echo "|---|---|---|---|"; printf "%s" "$rows"; } >> "$GITHUB_STEP_SUMMARY"
 fi
