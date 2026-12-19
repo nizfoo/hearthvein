@@ -379,7 +379,7 @@ func _on_docked(dt: float) -> void:
 			if not bs.is_empty():
 				_tap_button(bs[randi() % bs.size()])
 		3:
-			if cur_style == "player" and randf() < 0.15:
+			if cur_style == "player" and randf() < 0.3:
 				_reload()
 				return
 			_shot("menu_" + str(m.ui.tab))
