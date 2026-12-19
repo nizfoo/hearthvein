@@ -87,7 +87,7 @@ const CODEX := {
 	"p_brann": {"cat": "people", "n": "Old Brann", "t": "The hearth-core of Hearthvein Hold. It speaks rarely, in the voices of the dead. Lately, more often."},
 	"p_choir": {"cat": "people", "n": "The Choir", "t": "What speaks through the Thrum, the relics and the echo-stones. Many voices, one note. It does not answer questions."},
 	# places
-	"w_hold": {"cat": "places", "n": "Hearthvein Hold", "t": "A clan station of the Delve built around a captured star-seed. Six docking arms, three guilds, one failing heart."},
+	"w_hold": {"cat": "places", "n": "Hearthvein Hold", "t": "A clan station of the Delve built around a captured star-seed. Three docking arms, three guilds, one failing heart."},
 	"w_ember": {"cat": "places", "n": "Emberdeep Smelter", "t": "The Furnace Wardens' foundry, fed by a sliver of Brann's own fire. Every ingot in the Hold was poured here."},
 	"w_rime": {"cat": "places", "n": "Rimeveil", "t": "A field of drifting ice past the cold line. Forebear echo-stones stand frozen inside the larger floes, still lit."},
 	"w_thrumfield": {"cat": "places", "n": "Thrumfield", "t": "Where the Thrum runs strongest. Waves of resonance roll through the dust and set every rock ringing."},
