@@ -374,11 +374,14 @@ func _on_docked(dt: float) -> void:
 				_monkey_swipe()
 				return
 			var bs = []
-			_buttons(m.ui, bs)
+			_buttons(_top() if _top() != null else m.ui, bs)
 			bs = bs.filter(func(b): return b != m.ui.go_btn and (cur_style == "monkey" or randf() < 0.03 or not _btn_text(b) in ["Back to title", "Replay the tutorial"]))
 			if not bs.is_empty():
 				_tap_button(bs[randi() % bs.size()])
 		3:
+			if cur_style == "player" and randf() < 0.15:
+				_reload()
+				return
 			_shot("menu_" + str(m.ui.tab))
 			go_t = st_t
 			dk_phase = 4
@@ -388,6 +391,28 @@ func _on_docked(dt: float) -> void:
 				if _top() == null:
 					_fail("Tapped '%s' but the ship didn't leave the station" % m.ui.go_btn.text)
 				dk_phase = 3
+
+
+## A browser reload while docked: save, throw the game away, load it again from the save, and check nothing
+## the player owns changed on the way.
+func _reload() -> void:
+	stats.reloads = int(stats.get("reloads", 0)) + 1
+	S.persist()
+	var before = {"credits": S.d.credits, "stores": S.d.stores.duplicate(), "up": S.d.up.duplicate(), "jobs": S.d.jobs.size(),
+		"drill": S.d.drill, "active": S.d.active.size(), "cargo": m.cargo_used()}
+	_release_all()
+	bt = null
+	m.queue_free()
+	S.load_save()
+	m = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	Engine.max_fps = 0
+	var after = {"credits": S.d.credits, "stores": S.d.stores.duplicate(), "up": S.d.up.duplicate(), "jobs": S.d.jobs.size(),
+		"drill": S.d.drill, "active": S.d.active.size(), "cargo": m.cargo_used()}
+	for k in before:
+		if str(before[k]) != str(after[k]):
+			_fail("A reload changed %s (%s -> %s)" % [k, str(before[k]), str(after[k])])
+	mode = ""
 
 
 ## Economy decisions a sensible player makes. They go through the station's own handlers; the menu taps
