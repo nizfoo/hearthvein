@@ -17,6 +17,15 @@ func _ready() -> void:
 	S.d.jobs = [{"m": "std", "in": {}, "out": {"fi": 2}, "start": S.now(), "dur": 600.0}]
 	m = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
+func _buttons(n: Node) -> Array:
+	var out = []
+	for c in n.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		if c is Button:
+			out.append(c)
+		out.append_array(_buttons(c))
+	return out
 func _check(ok: bool, what: String) -> void:
 	print(("ok   " if ok else "FAIL ") + what)
 	if not ok: fails += 1
@@ -38,6 +47,9 @@ func _process(dt: float) -> void:
 		m.ui.open_station()
 		m.ui.tab = "ship"
 		m.ui.render()
+		var btns = _buttons(m.ui).filter(func(b): return b.text == "Install level 2")
+		_check(btns.size() == 2, "laser's Install button shows on its tracking card and in the upgrade list (%d)" % btns.size())
+		_check(btns.size() > 0 and btns[0].disabled, "tracking card's Install button is off while the laser goal is short")
 	elif t > 1.0 and step == 1:
 		step = 2
 		_shot("ship")
