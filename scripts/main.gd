@@ -58,6 +58,12 @@ func _ready() -> void:
 	randomize()
 	for k in D.ALL:
 		cargo[k] = 0
+	# Whatever was in the ship's hold at the last station, and which station that was, survive a reload.
+	var saved: Dictionary = S.d.get("cargo", {}) if typeof(S.d.get("cargo")) == TYPE_DICTIONARY else {}
+	for k in saved:
+		if cargo.has(k):
+			cargo[k] = maxi(0, int(saved[k]))
+	at_smelter = str(S.d.get("at", "hold")) == "smelt"
 	hull = float(S.d.hull)
 	_build_scene()
 	# Phones with 120 Hz screens would otherwise run the whole game twice as often for no visible gain.
@@ -1317,6 +1323,7 @@ func dock(st: Dictionary) -> void:
 	if st.id == "smelt":
 		at_smelter = true
 		var cm = ev("dockSmelt")
+		save_ship()
 		S.persist()
 		var rw = raw_in()
 		run_log = tut_msg + ("Docked at Emberdeep. %d raw units in your hold, ready for the furnaces." % rw if rw > 0 else "Docked at Emberdeep. Your hold has no raw material to smelt.") + (" " + cm if cm != "" else "")
@@ -1332,6 +1339,7 @@ func dock(st: Dictionary) -> void:
 			S.d.mined += cargo[k]
 		cargo[k] = 0
 	var notes = story.on_dock_hold()
+	save_ship()
 	S.persist()
 	var parts = []
 	for k in D.ALL:
@@ -1339,6 +1347,12 @@ func dock(st: Dictionary) -> void:
 			parts.append("%d %s" % [got[k], D.MAT[k].n])
 	run_log = tut_msg + ("Unloaded %s into guild stores." % ", ".join(parts) if parts.size() > 0 else "Docked with an empty hold.") + (" " + cm if cm != "" else "") + ("" if notes.is_empty() else " " + " ".join(notes))
 	ui.open_station()
+
+## The ship's hold and the station it sits at, into the save. Called at every station and after every menu action,
+## so a reload (the web build reloads often) comes back to the same hold at the same station.
+func save_ship() -> void:
+	S.d["cargo"] = cargo.duplicate()
+	S.d["at"] = "smelt" if at_smelter else "hold"
 
 func undock() -> void:
 	ui.close_station()
@@ -1402,6 +1416,7 @@ func towed() -> void:
 		cargo[k] = 0
 	hull = roundf(S.max_hull() * 0.3)
 	S.d.hull = hull
+	save_ship()
 	S.persist()
 	docked = true
 	stick = null

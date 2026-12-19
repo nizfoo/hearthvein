@@ -20,6 +20,7 @@ func defaults() -> Dictionary:
 		"drill": 0, "drill_paid": {}, "biome": "hearth",
 		"track": [],
 		"codex": [], "told": [], "inbox": [], "quest": {}, "quest_done": [], "dc_pending": [],
+		"cargo": {}, "at": "hold",
 	}
 
 func _ready() -> void:
