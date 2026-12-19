@@ -1595,15 +1595,21 @@ func ev(type: String, dd: Dictionary = {}) -> String:
 func pwr_rect() -> Rect2:
 	return Rect2(W - 50, 110, 36, H - 230)
 
+## The bottom few percent of the bar count as zero: zero power is what starts a scan, and a thumb lifted a
+## few pixels above the bottom (which the readout shows as 0%) would otherwise fire the laser instead.
+const PWR_SNAP := 0.04
+
 func set_power(y: float) -> void:
 	var r = pwr_rect()
 	P = clampf((r.end.y - y) / r.size.y, 0.0, 1.0)
+	if P < PWR_SNAP:
+		P = 0.0
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey:
 		keys[e.keycode] = e.pressed
 		if e.pressed and not e.echo:
-			if e.keycode == KEY_Q: P = maxf(0.0, P - 0.1)
+			if e.keycode == KEY_Q: P = 0.0 if P - 0.1 < PWR_SNAP else P - 0.1
 			if e.keycode == KEY_E: P = minf(1.0, P + 0.1)
 		return
 	if docked:
