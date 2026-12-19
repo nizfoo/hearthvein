@@ -882,7 +882,8 @@ func _track_btn(parent: Node, key: String) -> void:
 	if on:
 		b.add_theme_color_override("font_color", D.VOID)
 
-## What every pinned goal still needs, with progress bars. Shown at the top of the Ship tab.
+## What every pinned goal still needs, with progress bars and a button to build it right there.
+## Shown at the top of the Ship tab.
 func _tracking_summary() -> void:
 	var goals = g.track_goals()
 	if goals.is_empty():
@@ -905,8 +906,15 @@ func _tracking_summary() -> void:
 			var nm: String = "Credits" if ln.k == "cr" else D.MAT[ln.k].n
 			_lbl(v, "%s: %d / %d%s" % [nm, mini(ln.have, ln.need), ln.need, ("  (+%d smelting at Emberdeep)" % ln.smelt) if ln.smelt > 0 else ""], 14, D.MINT if ln.have >= ln.need else D.INK)
 		_bar(v, got / maxf(1.0, tot), D.MINT if gl.ready else D.AMBER)
-		if gl.ready:
-			_lbl(v, "Everything is in hand. Build it below." if key != "drill" else "Everything is in hand. Contribute on the Drill tab.", 13, D.MINT)
+		# same purchase paths as the Ship and Drill tabs; solid once everything is in hand
+		if key == "drill":
+			_btn(v, "Contribute what I have", _contribute, _can_contribute(), not gl.ready, true)
+		else:
+			var uid: String = key.substr(3)
+			var l: int = S.up(uid)
+			for u in D.UPS:
+				if u.id == uid:
+					_btn(v, "Install level %d" % (l + 1), func(): _buy(uid), g.can_buy(u.c[l]), not gl.ready, true)
 
 ## How many of a material your pinned goals still need beyond what you hold (0 if none).
 func _tracked_short(k: String) -> int:
