@@ -4,7 +4,7 @@ set -uo pipefail
 GODOT="${GODOT:-godot}"
 OUT="${OUT:-ci-logs}"
 mkdir -p "$OUT"
-SCENES="${SCENES:-test tutorial reload replay title_tut title_touch tracker tractor story newrocks}"
+SCENES="${SCENES:-test tutorial reload replay title_tut title_touch tracker tractor story newrocks launch_prompt power_zero}"
 fail=0
 rows=""
 for s in $SCENES; do

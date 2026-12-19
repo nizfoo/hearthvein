@@ -27,7 +27,7 @@ func _process(dt: float) -> void:
 		shot_at = t + 0.6
 	if shot_at > 0 and t > shot_at:
 		shot_at = -1.0
-		var img = get_viewport().get_texture().get_image()
+		var img = get_viewport().get_texture().get_image() if DisplayServer.get_name() != "headless" else null
 		if img != null:
 			img.save_png("/tmp/tut_%d.png" % m.tut)
 	if shot_at > 0 and m.tut >= 0:
