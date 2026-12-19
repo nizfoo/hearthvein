@@ -36,6 +36,9 @@ func _wrap(s: String, w: float, size: int) -> Array:
 	out.append(line)
 	return out
 
+## Units of ore delivered to the Hold after which the "tap an asteroid" line stops showing.
+const HINT_UNTIL_MINED := 60
+
 func _draw() -> void:
 	var W: float = g.W
 	var H: float = g.H
@@ -142,8 +145,12 @@ func _draw() -> void:
 			_txt(Vector2(lx + 4, gt + gh + 15), "heat", 11, Color(ink.r, ink.g, ink.b, 0.7), 1)
 			_txt(Vector2(rx + 4, gt + gh + 15), hint if hint != "" else "sweet", 11, D.AMBER if hint != "" else D.MINT, 1)
 	else:
-		var msg = "Hold full. Haul it home or to Emberdeep." if g.cargo_used() >= S.cap() else "Tap an asteroid to mine it, or a wreck to salvage it."
-		_txt(Vector2(W / 2, 40), msg, 12, Color(ink.r, ink.g, ink.b, 0.7), 1)
+		# The how-to line is for new prospectors; once you've brought some ore home the panel stays quiet,
+		# except to say the hold is full.
+		var full = g.cargo_used() >= S.cap()
+		if full or int(S.d.mined) < HINT_UNTIL_MINED:
+			var msg = "Hold full. Haul it home or to Emberdeep." if full else "Tap an asteroid to mine it, or a wreck to salvage it."
+			_txt(Vector2(W / 2, 40), msg, 12, Color(ink.r, ink.g, ink.b, 0.7), 1)
 
 	# ---- minimap
 	var mm = Rect2(12, 76, 92, 92)
@@ -331,7 +338,8 @@ func _draw() -> void:
 		var lines = _wrap("Core › " + g.toast, tw - 24, 14)
 		var th = lines.size() * 19 + 14
 		var tx = (W - tw) / 2 - 20
-		var ty = 184.0 + mini(3, S.d.active.size()) * 15
+		# below every line drawn under the minimap (biome name, story and guild contracts)
+		var ty = 184.0 + i * 15
 		draw_rect(Rect2(tx, ty, tw, th), Color(0.1, 0.09, 0.07, 0.92 * a))
 		draw_rect(Rect2(tx, ty, 3, th), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, a))
 		for li in lines.size():
