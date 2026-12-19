@@ -535,6 +535,8 @@ func _sound(dt: float) -> void:
 	danger = move_toward(danger, dg, dt * (0.8 if dg > danger else 0.12))
 	A.music(0.42 * (1.0 - 0.35 * danger), 0.5 * danger, dt)
 	A.loop("ambient_loop", 0.32)
+	for b in A.BEDS:
+		A.loop("bed_" + b, 0.3 if flying and biome == b else 0.0)
 	var spf = clampf(ship.vel.length() / 140.0, 0, 1.2) if flying else 0.0
 	A.loop("engine_loop", 0.45 * spf, 0.75 + 0.4 * spf)
 	var stress = 0.0

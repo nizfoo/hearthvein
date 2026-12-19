@@ -6,7 +6,10 @@ const SFX := ["scan_tick", "scan_done", "pickup", "clean_break", "rough_break", 
 	"clunk", "collision", "contract", "click", "overheat", "spike", "craze", "shatter"]
 ## Two music layers on one timeline, always playing together so they stay in sync.
 const MUSIC := ["music_calm", "music_tense"]
-const LOOPS := ["ambient_loop", "laser_loop", "scrape_loop", "engine_loop", "warn_loop"]
+## One quiet bed per biome past the Hearthward, layered over the ambient loop while you fly there.
+const BEDS := ["rime", "thrum", "glass", "grave", "maw"]
+const LOOPS := ["ambient_loop", "laser_loop", "scrape_loop", "engine_loop", "warn_loop",
+	"bed_rime", "bed_thrum", "bed_glass", "bed_grave", "bed_maw"]
 
 var streams = {}
 var pool = []

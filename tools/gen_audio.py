@@ -256,6 +256,78 @@ def shatter():
     return x
 
 
+# ---------------------------------------------------------------- biome beds
+# Quiet loops layered over the shared ambient loop while you fly in a biome. 8 s each; every sine and LFO
+# completes whole cycles in 8 s (frequencies are multiples of 1/8 Hz) and the noise is crossfaded, so they loop clean.
+def _bed_noise(d, shape):
+    x = shape(noise(d + 0.25))
+    return loopify(x)[: int(SR * d)]
+
+
+def bed_rime():
+    """Rimeveil: thin cold wind in slow gusts, and now and then the tick of ice settling."""
+    d = 8.0
+    t = t_axis(d)
+    gust = 0.55 + 0.45 * np.sin(2 * np.pi * 0.25 * t) * np.sin(2 * np.pi * 0.375 * t + 1.0)
+    wind = _bed_noise(d, lambda x: bp(x, 900, 3200)) * gust * 0.5
+    whistle = (sine(1250, d) * 0.04 + sine(1875, d) * 0.02) * gust
+    x = wind + whistle
+    for off in (0.7, 2.9, 4.1, 6.6):
+        dd = 0.25
+        tick = (sine(rng.uniform(3000, 5200), dd) + 0.4 * sine(rng.uniform(6000, 7500), dd)) * decay(dd, 0.03)
+        n0 = int(off * SR)
+        x[n0:n0 + len(tick)] += tick * 0.12
+    return x
+
+
+def bed_thrum():
+    """Thrumfield: a low resonance beating against itself, breathing in and out like the safe band."""
+    d = 8.0
+    t = t_axis(d)
+    breath = 0.6 + 0.4 * np.sin(2 * np.pi * 0.125 * t)
+    hum = (sine(66, d) * 0.5 + sine(67.5, d) * 0.45 + sine(132, d) * 0.15 + sine(198.5, d) * 0.06) * breath
+    shimmer = _bed_noise(d, lambda x: bp(x, 250, 700)) * 0.12 * breath
+    return hum + shimmer
+
+
+def bed_glass():
+    """Glasswaste: crystal singing, high partials drifting slowly in and out of each other."""
+    d = 8.0
+    t = t_axis(d)
+    x = np.zeros(len(t))
+    for f, rate, ph in ((1320, 0.125, 0.0), (1980, 0.25, 1.3), (2640.5, 0.125, 2.1), (1650.25, 0.375, 0.6), (3300, 0.25, 2.8)):
+        x += sine(f, d) * (0.5 + 0.5 * np.sin(2 * np.pi * rate * t + ph)) * 0.12
+    air = _bed_noise(d, lambda x: hp(x, 4000)) * 0.05
+    return x + air
+
+
+def bed_grave():
+    """The Ancestor Grave: a hollow, very low drone and the long groan of old hulls settling far away."""
+    d = 8.0
+    t = t_axis(d)
+    drone = (sine(41.25, d) * 0.5 + sine(82.5, d) * 0.2 + sine(123.75, d) * 0.08) * (0.8 + 0.2 * np.sin(2 * np.pi * 0.125 * t))
+    hollow = _bed_noise(d, lambda x: bp(x, 120, 380)) * 0.2
+    x = drone + hollow
+    for off, f in ((1.5, 70.0), (5.2, 58.0)):
+        dd = 2.2
+        groan = bp(noise(dd), f * 2, f * 6) * 0.6 + sine(lambda tt: f - 8 * tt, dd) * 0.4
+        env = np.sin(np.pi * np.clip(t_axis(dd) / dd, 0, 1)) ** 2
+        n0 = int(off * SR)
+        seg = groan * env * 0.35
+        x[n0:n0 + len(seg)] += seg[: len(x) - n0]
+    return x
+
+
+def bed_maw():
+    """Voidmaw: a sub-bass pressure that never resolves, and a slow inward rush, as if the dark were breathing in."""
+    d = 8.0
+    t = t_axis(d)
+    pull = 0.5 + 0.5 * np.sin(2 * np.pi * 0.125 * t - np.pi / 2)
+    sub = (sine(30, d) * 0.6 + sine(45.125, d) * 0.3 + sine(60, d) * 0.12) * (0.7 + 0.3 * pull)
+    rush = _bed_noise(d, lambda x: lp(x, 500)) * pull * 0.45
+    return sub + rush
+
+
 if __name__ == "__main__":
     save("ambient_loop", ambient(), 0.6)
     save("laser_loop", laser(), 0.7)
@@ -278,3 +350,8 @@ if __name__ == "__main__":
     save("spike", spike(), 0.8)
     save("craze", craze(), 0.55)
     save("shatter", shatter(), 0.9)
+    save("bed_rime", bed_rime(), 0.55)
+    save("bed_thrum", bed_thrum(), 0.55)
+    save("bed_glass", bed_glass(), 0.45)
+    save("bed_grave", bed_grave(), 0.6)
+    save("bed_maw", bed_maw(), 0.65)
