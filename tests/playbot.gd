@@ -467,11 +467,11 @@ func _layout_check() -> void:
 	if layout_done.has(key):
 		return
 	layout_done[key] = true
-	var w = m.ui.size.x
+	var w = m.ui.get_global_rect().end.x
 	var bad = []
 	_walk_wide(m.ui, w, bad)
 	for b in bad:
-		_warn("At %dpx wide, '%s' runs past the right edge of the screen (%s)" % [int(w), b, key])
+		_warn("At %dpx wide, '%s' runs past the right edge of the menu (%s)" % [int(m.ui.size.x), b, key])
 	var bs = []
 	_buttons(m.ui if _top() == null else _top(), bs)
 	for b in bs:
