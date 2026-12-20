@@ -1,0 +1,45 @@
+name: Publish web build
+
+# After the playtest bots pass on a push to main, export the Web preset and publish it to gh-pages,
+# which is what https://nizfoo.github.io/hearthvein/ serves. Run it by hand from the Actions tab too.
+on:
+  workflow_run:
+    workflows: ["Playtest bots"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: 4.8-stable
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-export-${{ env.GODOT_VERSION }}
+      - run: mkdir -p ci-logs && bash tests/ci/get_godot.sh
+      - run: bash tests/ci/import.sh
+      - run: bash tests/ci/publish.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: publish-logs
+          path: ci-logs/
