@@ -1631,7 +1631,14 @@ func _unhandled_input(e: InputEvent) -> void:
 				pwr_id = -1
 			if stick != null and stick.id == e.index:
 				stick = null
+			if tap_pend != null and tap_pend.id == e.index:
+				var tp = tap_pend
+				tap_pend = null
+				if e.position.distance_to(tp.pos) < TAP_SLOP and t_now - tp.t < TAP_TIME:
+					_tap_lock(tp)
 	elif e is InputEventScreenDrag:
+		if tap_pend != null and tap_pend.id == e.index and e.position.distance_to(tap_pend.pos) >= TAP_SLOP:
+			tap_pend = null
 		if e.index == pwr_id:
 			set_power(e.position.y)
 		elif stick != null and stick.id == e.index:
@@ -1639,6 +1646,35 @@ func _unhandled_input(e: InputEvent) -> void:
 			if v.length() > 55:
 				v = v.normalized() * 55
 			stick.v = v
+
+## A touch that lands on a rock or wreck: it locks on when the finger lifts without having moved, so
+## "drag anywhere to fly" still works when the drag starts on top of a rock.
+const TAP_SLOP := 16.0
+const TAP_TIME := 0.45
+var tap_pend = null
+
+func _tap_lock(tp: Dictionary) -> void:
+	var w = tp.w
+	if w != null:
+		if not wrecks.has(w):
+			return
+		locked_w = null if locked_w == w else w
+		locked = null
+		if locked_w != null:
+			core("%s locked. %s" % [w.name, "Scrape it plate by plate." if w.scanned else "Cut power to zero to scan for components and fuel cells."])
+		return
+	var hit = tp.r
+	if hit == null or not rocks.has(hit):
+		return
+	locked_w = null
+	locked = null if locked == hit else hit
+	if locked != null:
+		if not hit.scanned:
+			core("Unscanned rock locked. Cut laser power to zero to scan it, or mine it blind.")
+		elif hit.t == "vg":
+			core("Voidglass-class rock locked. Narrow band, unstable pockets, and an overcharge will detonate it.")
+		else:
+			core("Rock locked. %d units: %s." % [hit["yield"], comp_txt(hit)])
 
 func _press(idx: int, pos: Vector2) -> void:
 	if tut >= 0 and tut_skip_rect.has_point(pos):
@@ -1660,26 +1696,18 @@ func _press(idx: int, pos: Vector2) -> void:
 		if d < r.r + 18 and d < hd:
 			hd = d
 			hit = r
+	var hit_w = null
 	if hit == null:
 		for w in wrecks:
 			var lp = w_local(w, wp)
 			for p in w.plates:
 				if p.hp > 0 and absf(p.lp.x - lp.x) < D.CELL and absf(p.lp.y - lp.y) < D.CELL:
-					locked_w = null if locked_w == w else w
-					locked = null
-					if locked_w != null:
-						core("%s locked. %s" % [w.name, "Scrape it plate by plate." if w.scanned else "Cut power to zero to scan for components and fuel cells."])
-					return
-	if hit != null:
-		locked_w = null
-		locked = null if locked == hit else hit
-		if locked != null:
-			if not hit.scanned:
-				core("Unscanned rock locked. Cut laser power to zero to scan it, or mine it blind.")
-			elif hit.t == "vg":
-				core("Voidglass-class rock locked. Narrow band, unstable pockets, and an overcharge will detonate it.")
-			else:
-				core("Rock locked. %d units: %s." % [hit["yield"], comp_txt(hit)])
-		return
+					hit_w = w
+					break
+			if hit_w != null:
+				break
+	# A touch on a rock or wreck is a tap (lock on) only if it lifts without moving; if it drags, it flies.
+	if hit != null or hit_w != null:
+		tap_pend = {"id": idx, "pos": pos, "t": t_now, "r": hit, "w": hit_w}
 	if stick == null:
 		stick = {"id": idx, "o": pos, "v": Vector2.ZERO}
