@@ -58,6 +58,12 @@ func _ready() -> void:
 	randomize()
 	for k in D.ALL:
 		cargo[k] = 0
+	# Whatever was in the ship's hold at the last station, and which station that was, survive a reload.
+	var saved: Dictionary = S.d.get("cargo", {}) if typeof(S.d.get("cargo")) == TYPE_DICTIONARY else {}
+	for k in saved:
+		if cargo.has(k):
+			cargo[k] = maxi(0, int(saved[k]))
+	at_smelter = str(S.d.get("at", "hold")) == "smelt"
 	hull = float(S.d.hull)
 	_build_scene()
 	# Phones with 120 Hz screens would otherwise run the whole game twice as often for no visible gain.
@@ -1319,6 +1325,7 @@ func dock(st: Dictionary) -> void:
 	if st.id == "smelt":
 		at_smelter = true
 		var cm = ev("dockSmelt")
+		save_ship()
 		S.persist()
 		var rw = raw_in()
 		run_log = tut_msg + ("Docked at Emberdeep. %d raw units in your hold, ready for the furnaces." % rw if rw > 0 else "Docked at Emberdeep. Your hold has no raw material to smelt.") + (" " + cm if cm != "" else "")
@@ -1334,6 +1341,7 @@ func dock(st: Dictionary) -> void:
 			S.d.mined += cargo[k]
 		cargo[k] = 0
 	var notes = story.on_dock_hold()
+	save_ship()
 	S.persist()
 	var parts = []
 	for k in D.ALL:
@@ -1341,6 +1349,12 @@ func dock(st: Dictionary) -> void:
 			parts.append("%d %s" % [got[k], D.MAT[k].n])
 	run_log = tut_msg + ("Unloaded %s into guild stores." % ", ".join(parts) if parts.size() > 0 else "Docked with an empty hold.") + (" " + cm if cm != "" else "") + ("" if notes.is_empty() else " " + " ".join(notes))
 	ui.open_station()
+
+## The ship's hold and the station it sits at, into the save. Called at every station and after every menu action,
+## so a reload (the web build reloads often) comes back to the same hold at the same station.
+func save_ship() -> void:
+	S.d["cargo"] = cargo.duplicate()
+	S.d["at"] = "smelt" if at_smelter else "hold"
 
 func undock() -> void:
 	ui.close_station()
@@ -1350,6 +1364,7 @@ func undock() -> void:
 	var a = port_ang(0)
 	ship = {"pos": st.pos + Vector2.from_angle(a) * 160, "vel": Vector2.from_angle(a) * 40, "a": a}
 	clamp_t = 0
+	beam_grace = t_now + 2.5
 	S.persist()
 	core("Undocked from Emberdeep. The sector is as you left it.")
 
@@ -1404,6 +1419,7 @@ func towed() -> void:
 		cargo[k] = 0
 	hull = roundf(S.max_hull() * 0.3)
 	S.d.hull = hull
+	save_ship()
 	S.persist()
 	docked = true
 	stick = null
@@ -1597,15 +1613,21 @@ func ev(type: String, dd: Dictionary = {}) -> String:
 func pwr_rect() -> Rect2:
 	return Rect2(W - 50, 110, 36, H - 230)
 
+## The bottom few percent of the bar count as zero: zero power is what starts a scan, and a thumb lifted a
+## few pixels above the bottom (which the readout shows as 0%) would otherwise fire the laser instead.
+const PWR_SNAP := 0.04
+
 func set_power(y: float) -> void:
 	var r = pwr_rect()
 	P = clampf((r.end.y - y) / r.size.y, 0.0, 1.0)
+	if P < PWR_SNAP:
+		P = 0.0
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey:
 		keys[e.keycode] = e.pressed
 		if e.pressed and not e.echo:
-			if e.keycode == KEY_Q: P = maxf(0.0, P - 0.1)
+			if e.keycode == KEY_Q: P = 0.0 if P - 0.1 < PWR_SNAP else P - 0.1
 			if e.keycode == KEY_E: P = minf(1.0, P + 0.1)
 		return
 	if docked:
@@ -1618,7 +1640,14 @@ func _unhandled_input(e: InputEvent) -> void:
 				pwr_id = -1
 			if stick != null and stick.id == e.index:
 				stick = null
+			if tap_pend != null and tap_pend.id == e.index:
+				var tp = tap_pend
+				tap_pend = null
+				if e.position.distance_to(tp.pos) < TAP_SLOP and t_now - tp.t < TAP_TIME:
+					_tap_lock(tp)
 	elif e is InputEventScreenDrag:
+		if tap_pend != null and tap_pend.id == e.index and e.position.distance_to(tap_pend.pos) >= TAP_SLOP:
+			tap_pend = null
 		if e.index == pwr_id:
 			set_power(e.position.y)
 		elif stick != null and stick.id == e.index:
@@ -1626,6 +1655,35 @@ func _unhandled_input(e: InputEvent) -> void:
 			if v.length() > 55:
 				v = v.normalized() * 55
 			stick.v = v
+
+## A touch that lands on a rock or wreck: it locks on when the finger lifts without having moved, so
+## "drag anywhere to fly" still works when the drag starts on top of a rock.
+const TAP_SLOP := 16.0
+const TAP_TIME := 0.45
+var tap_pend = null
+
+func _tap_lock(tp: Dictionary) -> void:
+	var w = tp.w
+	if w != null:
+		if not wrecks.has(w):
+			return
+		locked_w = null if locked_w == w else w
+		locked = null
+		if locked_w != null:
+			core("%s locked. %s" % [w.name, "Scrape it plate by plate." if w.scanned else "Cut power to zero to scan for components and fuel cells."])
+		return
+	var hit = tp.r
+	if hit == null or not rocks.has(hit):
+		return
+	locked_w = null
+	locked = null if locked == hit else hit
+	if locked != null:
+		if not hit.scanned:
+			core("Unscanned rock locked. Cut laser power to zero to scan it, or mine it blind.")
+		elif hit.t == "vg":
+			core("Voidglass-class rock locked. Narrow band, unstable pockets, and an overcharge will detonate it.")
+		else:
+			core("Rock locked. %d units: %s." % [hit["yield"], comp_txt(hit)])
 
 func _press(idx: int, pos: Vector2) -> void:
 	if tut >= 0 and tut_skip_rect.has_point(pos):
@@ -1647,26 +1705,18 @@ func _press(idx: int, pos: Vector2) -> void:
 		if d < r.r + 18 and d < hd:
 			hd = d
 			hit = r
+	var hit_w = null
 	if hit == null:
 		for w in wrecks:
 			var lp = w_local(w, wp)
 			for p in w.plates:
 				if p.hp > 0 and absf(p.lp.x - lp.x) < D.CELL and absf(p.lp.y - lp.y) < D.CELL:
-					locked_w = null if locked_w == w else w
-					locked = null
-					if locked_w != null:
-						core("%s locked. %s" % [w.name, "Scrape it plate by plate." if w.scanned else "Cut power to zero to scan for components and fuel cells."])
-					return
-	if hit != null:
-		locked_w = null
-		locked = null if locked == hit else hit
-		if locked != null:
-			if not hit.scanned:
-				core("Unscanned rock locked. Cut laser power to zero to scan it, or mine it blind.")
-			elif hit.t == "vg":
-				core("Voidglass-class rock locked. Narrow band, unstable pockets, and an overcharge will detonate it.")
-			else:
-				core("Rock locked. %d units: %s." % [hit["yield"], comp_txt(hit)])
-		return
+					hit_w = w
+					break
+			if hit_w != null:
+				break
+	# A touch on a rock or wreck is a tap (lock on) only if it lifts without moving; if it drags, it flies.
+	if hit != null or hit_w != null:
+		tap_pend = {"id": idx, "pos": pos, "t": t_now, "r": hit, "w": hit_w}
 	if stick == null:
 		stick = {"id": idx, "o": pos, "v": Vector2.ZERO}

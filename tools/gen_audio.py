@@ -256,6 +256,47 @@ def shatter():
     return x
 
 
+# ---------------------------------------------------------------- station
+def install():
+    """An upgrade bolted on: a quick rising ratchet, a heavy seat, and a warm brass ring as it settles."""
+    d = 1.3
+    x = np.zeros(int(SR * d))
+    for i in range(4):
+        off = int(SR * (0.045 * i))
+        dd = 0.05
+        tick = (bp(noise(dd), 1800 + 500 * i, 5200) * 0.8 + sine(900 + 180 * i, dd) * 0.4) * decay(dd, 0.008)
+        x[off:off + len(tick)] += tick * (0.45 + 0.12 * i)
+    seat = int(SR * 0.21)
+    dd = d - 0.21
+    thud = sine(lambda t: 95 - 30 * t, dd) * decay(dd, 0.09) * 1.1 + lp(noise(dd), 900) * decay(dd, 0.03) * 0.6
+    ring = (sine(392, dd) * 0.35 + sine(587.3, dd) * 0.22 + sine(1174.7, dd) * 0.08) * decay(dd, 0.42)
+    x[seat:seat + len(thud)] += thud + ring
+    return x
+
+
+def coins():
+    """Selling: a short shower of small metal chits dropped on a counter."""
+    d = 0.7
+    x = np.zeros(int(SR * d))
+    for i in range(7):
+        off = 0.02 + 0.055 * i + rng.uniform(0, 0.02)
+        dd = d - off
+        f = rng.uniform(2600, 4200)
+        seg = (sine(f, dd) + 0.45 * sine(f * 2.76, dd) + 0.2 * sine(f * 5.4, dd)) * decay(dd, rng.uniform(0.05, 0.09))
+        n0 = int(off * SR)
+        x[n0:n0 + len(seg)] += seg * (0.55 - 0.05 * i)
+    x += lp(noise(d), 700) * decay(d, 0.02) * 0.3
+    return x
+
+
+def smelt():
+    """Charging the furnace: a deep rush of air and a rumble that swells, then settles."""
+    d = 1.6
+    t = t_axis(d)
+    env = np.clip(t / 0.35, 0, 1) * np.exp(-np.maximum(t - 0.35, 0) / 0.45)
+    rush = lp(noise(d), 600) * env * 0.9 + bp(noise(d), 900, 2600) * env * 0.15
+    rumble = (sine(48, d) * 0.6 + sine(72, d) * 0.3) * env
+    return rush + rumble
 # ---------------------------------------------------------------- biome beds
 # Quiet loops layered over the shared ambient loop while you fly in a biome. 8 s each; every sine and LFO
 # completes whole cycles in 8 s (frequencies are multiples of 1/8 Hz) and the noise is crossfaded, so they loop clean.
@@ -350,6 +391,9 @@ if __name__ == "__main__":
     save("spike", spike(), 0.8)
     save("craze", craze(), 0.55)
     save("shatter", shatter(), 0.9)
+    save("install", install(), 0.8)
+    save("coins", coins(), 0.6)
+    save("smelt", smelt(), 0.75)
     save("bed_rime", bed_rime(), 0.55)
     save("bed_thrum", bed_thrum(), 0.55)
     save("bed_glass", bed_glass(), 0.45)

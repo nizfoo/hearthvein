@@ -36,6 +36,9 @@ func _wrap(s: String, w: float, size: int) -> Array:
 	out.append(line)
 	return out
 
+## Units of ore delivered to the Hold after which the "tap an asteroid" line stops showing.
+const HINT_UNTIL_MINED := 60
+
 func _draw() -> void:
 	var W: float = g.W
 	var H: float = g.H
@@ -142,8 +145,12 @@ func _draw() -> void:
 			_txt(Vector2(lx + 4, gt + gh + 15), "heat", 11, Color(ink.r, ink.g, ink.b, 0.7), 1)
 			_txt(Vector2(rx + 4, gt + gh + 15), hint if hint != "" else "sweet", 11, D.AMBER if hint != "" else D.MINT, 1)
 	else:
-		var msg = "Hold full. Haul it home or to Emberdeep." if g.cargo_used() >= S.cap() else "Tap an asteroid to mine it, or a wreck to salvage it."
-		_txt(Vector2(W / 2, 40), msg, 12, Color(ink.r, ink.g, ink.b, 0.7), 1)
+		# The how-to line is for new prospectors; once you've brought some ore home the panel stays quiet,
+		# except to say the hold is full.
+		var full = g.cargo_used() >= S.cap()
+		if full or int(S.d.mined) < HINT_UNTIL_MINED:
+			var msg = "Hold full. Haul it home or to Emberdeep." if full else "Tap an asteroid to mine it, or a wreck to salvage it."
+			_txt(Vector2(W / 2, 40), msg, 12, Color(ink.r, ink.g, ink.b, 0.7), 1)
 
 	# ---- minimap
 	var mm = Rect2(12, 76, 92, 92)
@@ -288,12 +295,11 @@ func _draw() -> void:
 		cx += wdt
 
 	# ---- docking prompt
-	var di = g.dock_info
-	if di != null and (g.tut < 0 or g.tut == 6) and di.d < 220 and (di.d < 60 or (di.sp > 5 and (g.ship.pos - di.s.pos).dot(g.ship.vel) < 0)):
-		var m = "Clamping…" if di.ok else ("Tractor beam locked. Hold steady" if g.beam != null and g.beam.k > 0.5 else ("Approach port %s between the guide rails" % "ABC"[di.i] if di.d > 60 else ("Too fast: %d, ease below 35" % roundi(di.sp) if di.sp >= 35 else ("Point your nose into the port" if di.al >= 0.6 else "Ease into the clamps"))))
-		var tw = D.font_body.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28
+	var dm = dock_prompt()
+	if dm != "":
+		var tw = D.font_body.get_string_size(dm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28
 		draw_rect(Rect2(W / 2 - tw / 2, H - 110, tw, 34), Color(0.1, 0.09, 0.07, 0.9))
-		_txt(Vector2(W / 2, H - 88), m, 14, D.MINT if di.ok else D.AMBER, 1)
+		_txt(Vector2(W / 2, H - 88), dm, 14, D.MINT if g.dock_info.ok else D.AMBER, 1)
 	if g.tow != null:
 		_txt(Vector2(W / 2, H - 90), "Under tow. Tap to skip." if g.tow.ph == 1 else "Tug inbound. Tap to skip.", 14, D.AMBER, 1)
 
@@ -331,7 +337,8 @@ func _draw() -> void:
 		var lines = _wrap("Core › " + g.toast, tw - 24, 14)
 		var th = lines.size() * 19 + 14
 		var tx = (W - tw) / 2 - 20
-		var ty = 184.0 + mini(3, S.d.active.size()) * 15
+		# below every line drawn under the minimap (biome name, story and guild contracts)
+		var ty = 184.0 + i * 15
 		draw_rect(Rect2(tx, ty, tw, th), Color(0.1, 0.09, 0.07, 0.92 * a))
 		draw_rect(Rect2(tx, ty, 3, th), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, a))
 		for li in lines.size():
@@ -464,3 +471,23 @@ func _band_arrow(bx: float, bw: float) -> void:
 	var fl = 0.55 + 0.45 * absf(sin(t * 6))
 	_arrow(Vector2(x, 28 + 5 * absf(sin(t * 5))), -PI / 2, D.MINT, fl)
 	_label(Vector2(x - 60, 76), "KEEP STRESS IN GREEN", D.MINT)
+
+
+## The docking hint at the bottom of the screen, or "" when none should show. Only while coming in:
+## leaving a port, as every launch and undock does, shows nothing.
+func dock_prompt() -> String:
+	var di = g.dock_info
+	if di == null or g.t_now <= g.beam_grace or not (g.tut < 0 or g.tut == 6) or di.d >= 220:
+		return ""
+	var vr: float = (g.ship.pos - di.s.pos).normalized().dot(g.ship.vel)
+	if not ((di.d < 60 and vr < 5.0) or (di.sp > 5 and vr < 0)):
+		return ""
+	if di.ok:
+		return "Clamping…"
+	if g.beam != null and g.beam.k > 0.5:
+		return "Tractor beam locked. Hold steady"
+	if di.d > 60:
+		return "Approach port %s between the guide rails" % "ABC"[di.i]
+	if di.sp >= 35:
+		return "Too fast: %d, ease below 35" % roundi(di.sp)
+	return "Point your nose into the port" if di.al >= 0.6 else "Ease into the clamps"
