@@ -434,6 +434,7 @@ class Divider extends Control:
 func _done(msg = null) -> void:
 	if msg != null:
 		g.run_log = msg
+	g.save_ship()
 	S.persist()
 	render()
 
