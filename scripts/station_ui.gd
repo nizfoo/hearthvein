@@ -53,9 +53,15 @@ func _ready() -> void:
 	foot.add_child(go_btn)
 	visible = false
 
+## On a phone the menus fill the screen. On anything wider (a tablet, a desktop browser) they stay a
+## phone-width column in the middle instead of stretching every card and button across the screen.
+const MAX_W := 540.0
+
 func _fit() -> void:
-	position = Vector2.ZERO
-	size = get_viewport().get_visible_rect().size
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var w = minf(vs.x, MAX_W)
+	position = Vector2(floorf((vs.x - w) / 2.0), 0)
+	size = Vector2(w, vs.y)
 
 func _make_theme() -> Theme:
 	var t = Theme.new()
