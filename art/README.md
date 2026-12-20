@@ -11,6 +11,7 @@ Full guide (sizes, glow layers, prompts): the "Hearthvein art direction and asse
 | rocks/<class>_glow.png | 512 x 512 tileable | Ore veins, shown after a scan |
 | stations/hold.png, hold_glow.png, hold_ring.png | 1024 x 1024 | Hearthvein Hold (ring rotates; rune band and Brann stay live). `tools/blender/world_assets.py` + `world_post.py` |
 | stations/smelter.png, smelter_glow.png, smelter_ring.png | 1024 x 1024 | Emberdeep Smelter |
+| bg/biome_<hearth,rime,thrum,glass,grave,maw>.png | about 710 x 1296 | Painted backdrop per biome (Gemini concepts, trimmed and dimmed). Drawn 1.45x the screen, sliding with parallax; replaces the coded nebula and ruins in that biome. Imported lossy to keep the web build small. |
 | drill/stage_1.png .. stage_6.png | 450 x 450 (220 units) | Deep-void drill, one layer per finished stage, stacked. `tools/blender/world_assets.py` |
 | props/echo_stone.png | 64 x 144 (32 x 72 units) | Forebear echo-stone; the game draws its runes on top |
 | wrecks/plate_outer_0..3.png, plate_inner_0..3.png | 64 x 64 | Wreck hull plates: one outer paint scheme per wreck, inner framing per plate. `tools/textures/wreck_plates.py` |
