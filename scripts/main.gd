@@ -1362,6 +1362,7 @@ func undock() -> void:
 	var a = port_ang(0)
 	ship = {"pos": st.pos + Vector2.from_angle(a) * 160, "vel": Vector2.from_angle(a) * 40, "a": a}
 	clamp_t = 0
+	beam_grace = t_now + 2.5
 	S.persist()
 	core("Undocked from Emberdeep. The sector is as you left it.")
 

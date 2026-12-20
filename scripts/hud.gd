@@ -288,12 +288,11 @@ func _draw() -> void:
 		cx += wdt
 
 	# ---- docking prompt
-	var di = g.dock_info
-	if di != null and (g.tut < 0 or g.tut == 6) and di.d < 220 and (di.d < 60 or (di.sp > 5 and (g.ship.pos - di.s.pos).dot(g.ship.vel) < 0)):
-		var m = "Clamping…" if di.ok else ("Tractor beam locked. Hold steady" if g.beam != null and g.beam.k > 0.5 else ("Approach port %s between the guide rails" % "ABC"[di.i] if di.d > 60 else ("Too fast: %d, ease below 35" % roundi(di.sp) if di.sp >= 35 else ("Point your nose into the port" if di.al >= 0.6 else "Ease into the clamps"))))
-		var tw = D.font_body.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28
+	var dm = dock_prompt()
+	if dm != "":
+		var tw = D.font_body.get_string_size(dm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 28
 		draw_rect(Rect2(W / 2 - tw / 2, H - 110, tw, 34), Color(0.1, 0.09, 0.07, 0.9))
-		_txt(Vector2(W / 2, H - 88), m, 14, D.MINT if di.ok else D.AMBER, 1)
+		_txt(Vector2(W / 2, H - 88), dm, 14, D.MINT if g.dock_info.ok else D.AMBER, 1)
 	if g.tow != null:
 		_txt(Vector2(W / 2, H - 90), "Under tow. Tap to skip." if g.tow.ph == 1 else "Tug inbound. Tap to skip.", 14, D.AMBER, 1)
 
@@ -464,3 +463,23 @@ func _band_arrow(bx: float, bw: float) -> void:
 	var fl = 0.55 + 0.45 * absf(sin(t * 6))
 	_arrow(Vector2(x, 28 + 5 * absf(sin(t * 5))), -PI / 2, D.MINT, fl)
 	_label(Vector2(x - 60, 76), "KEEP STRESS IN GREEN", D.MINT)
+
+
+## The docking hint at the bottom of the screen, or "" when none should show. Only while coming in:
+## leaving a port, as every launch and undock does, shows nothing.
+func dock_prompt() -> String:
+	var di = g.dock_info
+	if di == null or g.t_now <= g.beam_grace or not (g.tut < 0 or g.tut == 6) or di.d >= 220:
+		return ""
+	var vr: float = (g.ship.pos - di.s.pos).normalized().dot(g.ship.vel)
+	if not ((di.d < 60 and vr < 5.0) or (di.sp > 5 and vr < 0)):
+		return ""
+	if di.ok:
+		return "Clamping…"
+	if g.beam != null and g.beam.k > 0.5:
+		return "Tractor beam locked. Hold steady"
+	if di.d > 60:
+		return "Approach port %s between the guide rails" % "ABC"[di.i]
+	if di.sp >= 35:
+		return "Too fast: %d, ease below 35" % roundi(di.sp)
+	return "Point your nose into the port" if di.al >= 0.6 else "Ease into the clamps"
